@@ -1,0 +1,8 @@
+{
+    "name": "vpm-builder-browser-checks",
+    "private": true,
+    "type": "module",
+    "devDependencies": {
+        "playwright-core": "1.66.0"
+    }
+}

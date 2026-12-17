@@ -1,0 +1,36 @@
+{
+    "name": "VRCLearn VPM Package Catalog Example",
+    "id": "com.vrclearn.template-vpm-listing",
+    "url": "https://vrclearn.github.io/Template-VPM-Listing/index.json",
+    "author": {
+        "name": "VRCLearn",
+        "url": "https://github.com/VRCLearn"
+    },
+    "description": "Example listing of VRCLearn VPM packages.",
+    "localizations": {
+        "zh-CN": {
+            "name": "VRCLearn VPM 软件包目录示例",
+            "description": "这是一个 VRCLearn VPM 软件包发布目录示例。"
+        },
+        "ja-JP": {
+            "name": "VRCLearn VPM パッケージカタログのサンプル",
+            "description": "VRCLearn の VPM パッケージを掲載する配布カタログのサンプルです。"
+        },
+        "zh-TW": {
+            "name": "VRCLearn VPM 套件目錄範例",
+            "description": "這是 VRCLearn 的 VPM 套件發布目錄範例。"
+        },
+        "ko-KR": {
+            "name": "VRCLearn VPM 패키지 목록 예시",
+            "description": "VRCLearn의 VPM 패키지 배포 목록 예시입니다."
+        }
+    },
+    "bannerUrl": "assets/vrclearn-banner.png",
+    "bannerDarkUrl": "assets/vrclearn-banner-dark.png",
+    "faviconUrl": "assets/vrclearn-icon.png",
+    "theme": {
+        "color": "#6CB6FF",
+        "variant": "vibrant"
+    },
+    "githubRepos": []
+}
