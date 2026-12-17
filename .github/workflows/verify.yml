@@ -48,8 +48,9 @@ jobs:
               run: |
                   set -euo pipefail
                   python -B tools/build_demo_release.py build --output dist/releases
-                  python -B tools/build_demo_release.py config --output examples/local.json --base-url http://127.0.0.1:8000/
-                  python -B tools/build_listing.py --source examples/local.json --local-release dist/releases --output dist/site
+                  cp -R examples/assets dist/assets
+                  python -B tools/build_demo_release.py config --output dist/source.json --base-url http://127.0.0.1:8000/
+                  python -B tools/build_listing.py --project dist --local-release dist/releases --output dist/site
                   mv dist/releases dist/site/
                   node --input-type=module --check < dist/site/app.js
                   python -m http.server 8000 --bind 127.0.0.1 --directory dist/site &

@@ -3,14 +3,6 @@ name: Build and deploy a VPM site
 on:
     workflow_call:
         inputs:
-            source:
-                description: Catalog source.json or optional package site display settings
-                type: string
-                default: ''
-            single-package:
-                description: Derive listing metadata from an embedded Unity package
-                type: boolean
-                default: false
             package:
                 description: Embedded package directory if more than one is present
                 type: string
@@ -67,35 +59,16 @@ jobs:
               env:
                   GITHUB_TOKEN: ${{ github.token }}
                   PAGES_URL: ${{ steps.configuration.outputs.base_url }}
-                  SOURCE: ${{ inputs.source }}
-                  SINGLE: ${{ inputs.single-package }}
                   PACKAGE_PATH: ${{ inputs.package }}
                   INDEX_SCRIPT: ${{ inputs.index-script }}
                   CONFIG_FLAG: ${{ inputs.config-flag }}
                   INDENT: ${{ inputs.indent }}
               run: |
                   set -euo pipefail
-                  args=()
-                  if [[ "$SINGLE" == true ]]; then
-                      if [[ -n "$INDEX_SCRIPT" ]]; then
-                          echo "::error::Choose a package site or a custom catalog index."
-                          exit 1
-                      fi
-                      args+=(--project . --repository "$GITHUB_REPOSITORY" --base-url "$PAGES_URL")
-                      if [[ -n "$PACKAGE_PATH" ]]; then args+=(--package "$PACKAGE_PATH"); fi
-                  else
-                      SOURCE=${SOURCE:-source.json}
-                  fi
-                  if [[ -n "$INDEX_SCRIPT" ]]; then
-                      if [[ -n "$CONFIG_FLAG" ]]; then args+=("$CONFIG_FLAG" "$SOURCE"); fi
-                      index=../catalog.json
-                      python -B -- "$INDEX_SCRIPT" "${args[@]}" --output "$index"
-                      python -B ../builder/tools/render_index.py --index "$index" --source "$SOURCE" --indent "$INDENT" --output ../site
-                      node ../builder/tools/build-material.mjs ../site
-                  else
-                      if [[ -n "$SOURCE" ]]; then args+=(--source "$SOURCE"); fi
-                      python -B ../builder/tools/build_listing.py "${args[@]}" --output ../site
-                  fi
+                  python -B ../builder/tools/build_listing.py \
+                      --repository "$GITHUB_REPOSITORY" --base-url "$PAGES_URL" \
+                      --package "$PACKAGE_PATH" --index-script "$INDEX_SCRIPT" \
+                      --config-flag="$CONFIG_FLAG" --indent "$INDENT" --output ../site
             - name: Check the generated JavaScript
               run: node --input-type=module --check < site/app.js
             - name: Name this build's Pages artifact

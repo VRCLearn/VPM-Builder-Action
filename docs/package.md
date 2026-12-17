@@ -48,6 +48,25 @@ The build includes the package directory, plus README, changelog and license doc
 
 The release job verifies the tag and files, uploads missing files to its own draft and publishes it only after verifying all four remote assets. It refuses to replace an existing mismatched release. If only Pages failed, rerun **Build VPM listing** from the default branch. Do not move a published tag to retry a deployment.
 
-The site takes its title and author from the embedded manifest on the default branch. Downloads and package descriptions come from published ZIPs. [Display options](listing.md#appearance) are optional. No second copy of the package metadata is required.
+## Customize the website
+
+By default the website takes its title and author from the embedded manifest on the default branch. Downloads and package descriptions come from published ZIPs. No second copy of the package metadata is required.
+
+To customize the [appearance](listing.md#appearance) or add other repositories, add `source.json` at the repository root. The workflow uses this file as the complete catalog. Include your own repository in `githubRepos` if you want to keep listing it. The package release workflow stays the same.
+
+For an existing site, keep the ID and URL from its public `index.json`. Here is an example for `Alice/MyTool` and package `com.alice.mytool`.
+
+```json
+{
+    "name": "My Tool",
+    "id": "com.alice.mytool.listing",
+    "author": { "name": "Alice" },
+    "url": "https://alice.github.io/MyTool/index.json",
+    "githubRepos": ["Alice/MyTool"],
+    "theme": { "color": "#5F8A62", "variant": "tonal-spot" }
+}
+```
+
+Add a second entry to `githubRepos` or include [external ZIPs](listing.md). Removing the root file restores the site derived from the embedded package.
 
 [Workflow reference](workflows.md) · [Local builds](development.md) · [VPM package format](https://vcc.docs.vrchat.com/vpm/packages/)

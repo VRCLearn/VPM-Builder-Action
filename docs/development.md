@@ -14,13 +14,13 @@ Use `--package Packages/com.alice.mytool` to specify a package. Pass `--tag 1.0.
 
 ```sh
 npm ci --ignore-scripts
-python -B tools/build_listing.py --source ../Template-VPM-Listing/source.json --output dist/catalog
+python -B tools/build_listing.py --project ../Template-VPM-Listing --output dist/catalog
 python -m http.server 8000 --bind 127.0.0.1 --directory dist/catalog
 ```
 
 Open [the local site](http://127.0.0.1:8000/). The catalog links still point to the configured public URLs. GitHub requests can use `GITHUB_TOKEN` to raise the API rate limit. ZIP requests never receive that token.
 
-A package site uses its own published ZIPs and the current embedded manifest. With `Alice/MyTool` checked out beside this repository, run the following command.
+Use `--project` for either repository. The builder looks for `source.json` directly in that directory. When the file is absent, supply the repository and Pages URL so the builder can use the embedded manifest and published ZIPs. With `Alice/MyTool` checked out beside this repository, run the following command.
 
 ```sh
 python -B tools/build_listing.py --project ../MyTool --repository Alice/MyTool --base-url https://alice.github.io/MyTool/ --output dist/package-site
@@ -35,8 +35,9 @@ npm ci --ignore-scripts
 npm ci --prefix tests --ignore-scripts
 python -B -X utf8 -m unittest discover -s tests -v
 python -B tools/build_demo_release.py build --output dist/releases
-python -B tools/build_demo_release.py config --output examples/local.json --base-url http://127.0.0.1:8000/
-python -B tools/build_listing.py --source examples/local.json --local-release dist/releases --output dist/site
+cp -R examples/assets dist/assets
+python -B tools/build_demo_release.py config --output dist/source.json --base-url http://127.0.0.1:8000/
+python -B tools/build_listing.py --project dist --local-release dist/releases --output dist/site
 mv dist/releases dist/site/
 python -m http.server 8000 --bind 127.0.0.1 --directory dist/site
 ```

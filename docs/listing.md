@@ -58,7 +58,7 @@ For external repositories, rebuild manually when they publish, or set **Settings
 
 ## Use an existing repository
 
-To add a catalog to a repository that already publishes packages, copy [build-listing.yml](https://github.com/VRCLearn/Template-VPM-Listing/blob/main/.github/workflows/build-listing.yml) into `.github/workflows/` and add `source.json` at the root. Set `githubRepos` to your package repository. The workflow already pins the builder.
+To add a catalog to a repository that already publishes packages, copy [build-listing.yml](https://github.com/VRCLearn/Template-VPM-Listing/blob/main/.github/workflows/build-listing.yml) into `.github/workflows/` and add `source.json` at the root. Set `githubRepos` to your package repository. The package template already includes the same workflow. Add just the root `source.json` there. All repositories to include must be listed explicitly, including your own. A malformed file stops the build.
 
 If your own release workflow publishes using `GITHUB_TOKEN`, dispatch **Build VPM listing** after publishing. GitHub normally suppresses automatic release events from that token. The [package template](package.md) already does this.
 
@@ -66,7 +66,7 @@ If your own release workflow publishes using `GITHUB_TOKEN`, dispatch **Build VP
 
 Add a `description`, [translations](vpm-localization.md) and an optional `infoLink` with `url` and `text` to your configuration. GitHub links use a branch symbol. Other web links use a globe. The text `Source and documentation` has built-in translations.
 
-In a single-package site, set the workflow input `source: source.json` alongside `single-package: true` for custom branding. In this mode the optional file accepts only `theme`, images and `infoLink`. Put listing names and descriptions in the package manifest.
+A catalog can contain just one package repository. In the [package template](package.md), use a complete root `source.json` to customize the site and list your own repository in `githubRepos`. For an existing site, keep its ID and URL. A file containing only appearance settings is incomplete.
 
 Set optional `theme.color` to a six-digit hex color and `theme.variant` to a Material color scheme. The build generates both light and dark Material 3 colors from the same seed. With no customization, the site uses the defaults of `#6CB6FF` and `vibrant`.
 
