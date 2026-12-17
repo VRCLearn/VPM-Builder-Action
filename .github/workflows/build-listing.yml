@@ -26,7 +26,7 @@ jobs:
         runs-on: ubuntu-latest
         timeout-minutes: 30
         outputs:
-            enabled: ${{ steps.catalog.outputs.enabled }}
+            ready: ${{ steps.site.outputs.ready }}
             artifact_name: ${{ steps.pages.outputs.name }}
             artifact_id: ${{ steps.upload.outputs.artifact_id }}
         steps:
@@ -66,6 +66,7 @@ jobs:
             - run: npm ci --prefix builder --ignore-scripts --no-audit --no-fund
               if: steps.catalog.outputs.enabled == 'true'
             - name: Build the repository index and website
+              id: site
               if: steps.catalog.outputs.enabled == 'true'
               working-directory: project
               env:
@@ -78,15 +79,18 @@ jobs:
                   python -B ../builder/tools/build_listing.py \
                       --index-script "$INDEX_SCRIPT" \
                       --config-flag="$CONFIG_FLAG" --indent "$INDENT" --output ../site
+                  if [[ -f ../site/index.json ]]; then
+                      echo "ready=true" >> "$GITHUB_OUTPUT"
+                  fi
             - name: Check the generated JavaScript
-              if: steps.catalog.outputs.enabled == 'true'
+              if: steps.site.outputs.ready == 'true'
               run: node --input-type=module --check < site/app.js
             - name: Name this build's Pages artifact
-              if: steps.catalog.outputs.enabled == 'true'
+              if: steps.site.outputs.ready == 'true'
               id: pages
               run: echo "name=github-pages-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
             - name: Upload the Pages artifact
-              if: steps.catalog.outputs.enabled == 'true'
+              if: steps.site.outputs.ready == 'true'
               id: upload
               uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
               with:
@@ -95,7 +99,7 @@ jobs:
 
     deploy:
         needs: build
-        if: needs.build.outputs.enabled == 'true'
+        if: needs.build.outputs.ready == 'true'
         runs-on: ubuntu-latest
         timeout-minutes: 15
         permissions:

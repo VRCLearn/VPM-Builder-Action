@@ -15,7 +15,7 @@ The default workflow finds one embedded package under `Packages/`. With several 
 
 For package releases without a website, omit the root `source.json` and skip Pages setup. The site workflow reports a skip and leaves any previously deployed site online.
 
-For a website, edit the root `source.json` before publishing. Set a unique catalog ID, its name, author, description and public index URL. Replace the example repository in `githubRepos` with your own, such as `["Alice/MyTool"]`. Update or remove the sample translations and artwork. Every catalog uses this file, even when it lists just one package. The first site build needs a published ZIP.
+For a website, edit the root `source.json` before publishing. Set a unique catalog ID, its name, author, description and public index URL. Replace the example repository in `githubRepos` with your own, such as `["Alice/MyTool"]`. Update or remove the sample translations and artwork. Every catalog uses this file, even when it lists just one package. Until the first public release, the workflow checks the configuration and skips deployment. The first release triggers another build.
 
 ## 2. Preview the downloadable files
 

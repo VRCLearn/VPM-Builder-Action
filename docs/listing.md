@@ -42,7 +42,7 @@ For packages hosted elsewhere, include a `packages` array alongside or instead o
 }
 ```
 
-Each direct archive must match the configured package name. The builder checks GitHub asset sizes and digests when provided, rejects conflicting downloads for a version, and requires a valid semantic version. The limits are 64 MiB per ZIP and 1 MiB per package manifest. A build with no usable packages fails before deployment.
+Each direct archive must match the configured package name. The builder checks GitHub asset sizes and digests when provided, rejects conflicting downloads for a version, and requires a valid semantic version. The limits are 64 MiB per ZIP and 1 MiB per package manifest. When all configured repositories have no public releases yet, the workflow skips deployment and leaves any live site untouched. If releases exist but none contain a usable package, the build fails.
 
 ## 3. Check the result
 

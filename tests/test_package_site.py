@@ -157,6 +157,31 @@ class PackageCatalogTests(unittest.TestCase):
         self.assertFalse(build_listing(self.project, site))
         self.assertEqual(index.read_bytes(), b"previous")
 
+    @patch("tools.vpm_index.download")
+    def test_only_unpublished_repositories_skip_deployment(self, fetch):
+        self.write_source()
+        site = self.project / "site"
+        for response in (b"[]", b'[{"draft":true}]'):
+            fetch.return_value = response
+            self.assertFalse(build_listing(self.project, site))
+            self.assertFalse(site.exists())
+        fetch.return_value = b'[{"draft":false,"assets":[]}]'
+        with self.assertRaisesRegex(ValueError, "No VPM"):
+            build_listing(self.project, site)
+        fetch.side_effect = OSError("unreachable")
+        with self.assertRaisesRegex(OSError, "unreachable"):
+            build_listing(self.project, site)
+
+    @patch("tools.vpm_index.download", return_value=b"[]")
+    def test_unpublished_repository_still_validates_website_settings(self, fetch):
+        self.write_source()
+        file = self.project / "source.json"
+        config = json.loads(file.read_bytes())
+        config["bannerUrl"] = "website/missing.png"
+        file.write_text(json.dumps(config), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "does not exist"):
+            build_listing(self.project, self.project / "site")
+
     def test_non_file_source_is_an_error(self):
         (self.project / "source.json").mkdir()
         with self.assertRaisesRegex(ValueError, "regular file"):

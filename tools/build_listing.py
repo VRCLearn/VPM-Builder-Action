@@ -29,6 +29,7 @@ def build_listing(project, output, local_release=None, *, index_script=None, con
     try:
         mode = source.lstat().st_mode
     except FileNotFoundError:
+        print("Skipping website build because the repository root has no source.json.")
         return False
     if not stat.S_ISREG(mode):
         raise ValueError(f"Expected a regular file at {source}")
@@ -50,6 +51,10 @@ def build_listing(project, output, local_release=None, *, index_script=None, con
             index.write_text(json.dumps(listing, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
             build(index, site, source, config=config, github_releases=local_release is None, local_release=local_release)
         subprocess.run(["node", str(ROOT / "tools/build-material.mjs"), str(site)], check=True)
+        if not index_script and not listing["packages"]:
+            # Validate the theme and artwork above, but never publish an empty index.
+            print("Skipping deployment until a configured repository publishes its first release.")
+            return False
         site.rename(output)
     return True
 
@@ -69,8 +74,6 @@ def main():
         parser.exit(1, f"VPM listing build failed: {error}\n")
     if built:
         print(f"Built VPM package listing in {args.output}")
-    else:
-        print("Skipping website build because the repository root has no source.json.")
 
 
 if __name__ == "__main__":

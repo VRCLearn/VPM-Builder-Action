@@ -52,6 +52,8 @@ def download(url, *, api=False, limit=MAX_ARCHIVE_BYTES):
 def release_assets(repository):
     if not isinstance(repository, str) or not REPOSITORY.fullmatch(repository):
         raise ValueError("Expected a GitHub owner/repository")
+    assets = []
+    published = False
     page = 1
     while True:
         url = f"https://api.github.com/repos/{repository}/releases?per_page=100&page={page}"
@@ -61,15 +63,16 @@ def release_assets(repository):
         for release in releases:
             if release.get("draft"):
                 continue
+            published = True
             for asset in release["assets"]:
                 if asset.get("state") != "uploaded" or not asset["name"].lower().endswith(".zip"):
                     continue
                 link = https_url(asset["browser_download_url"])
                 if not link.lower().startswith(f"https://github.com/{repository.lower()}/releases/download/"):
                     raise ValueError(f"Unexpected asset URL for {repository}")
-                yield link, asset
+                assets.append((link, asset))
         if len(releases) < 100:
-            return
+            return assets if published else None
         page += 1
 
 
@@ -116,16 +119,21 @@ def archives(source):
     packages = source.get("packages", [])
     if not isinstance(repositories, list) or not isinstance(packages, list):
         raise ValueError("githubRepos and packages must be arrays")
+    entries = []
+    waiting = bool(repositories) and not packages
     for repository in repositories:
-        for link, asset in release_assets(repository):
-            yield link, asset, None
+        assets = release_assets(repository)
+        if assets is not None:
+            waiting = False
+            entries.extend((link, asset, None) for link, asset in assets)
     for package in packages:
         name = require_object(package, "packages entry").get("name")
         links = package.get("releases")
         if not isinstance(name, str) or not name or not isinstance(links, list) or not links:
             raise ValueError("Each package needs a name and a nonempty releases array")
         for link in links:
-            yield link, None, name
+            entries.append((link, None, name))
+    return None if waiting else entries
 
 
 def make_listing(source, local_release=None):
@@ -147,7 +155,10 @@ def make_listing(source, local_release=None):
         if not isinstance(index[key], str) or not index[key].strip():
             raise ValueError(f"Missing listing {key}")
     listing_metadata(index, source)
-    for url, asset, expected in archives(source):
+    entries = archives(source)
+    if entries is None:
+        return index  # Every configured repository is still awaiting its first public release.
+    for url, asset, expected in entries:
         if not isinstance(url, str):
             raise ValueError("Expected a ZIP URL")
         if local_release:

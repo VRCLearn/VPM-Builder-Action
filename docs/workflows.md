@@ -6,7 +6,7 @@ The site workflow files in [Template-VPM-Listing](https://github.com/VRCLearn/Te
 
 Builds only from the caller's default branch. Enable GitHub Pages in Actions mode. The caller grants `contents: read`, `actions: read`, `pages: write` and `id-token: write`. The deployment job waits for the exact artifact ID and name produced by the build, including on retries.
 
-Both templates use the root [source.json](listing.md) for catalog metadata and package sources. If the file is absent, the workflow skips site setup, building, upload and deployment. An existing site stays online. An invalid configuration fails the build.
+Both templates use the root [source.json](listing.md) for catalog metadata and package sources. If the file is absent, the workflow skips site setup, building, upload and deployment. When all configured GitHub sources are awaiting their first public release, the workflow checks the site settings and skips deployment. An existing site stays online. An invalid configuration fails the build.
 
 | Input | Default | Purpose |
 | --- | --- | --- |
