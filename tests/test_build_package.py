@@ -1,0 +1,149 @@
+import hashlib
+import json
+from pathlib import Path
+import tarfile
+from tempfile import TemporaryDirectory
+import unittest
+from zipfile import ZipFile
+
+from tools.build_package import build, package_directory, release_notes
+
+
+PACKAGE = "org.example.tool"
+REPOSITORY = "Alice/MyTool"
+VERSION = "1.2.3"
+STEM = f"{PACKAGE}-{VERSION}"
+SCRIPT_GUID = "a" * 32
+CHANGELOG = """# Changelog
+
+## [Unreleased]
+
+### Changed
+
+- Upcoming change.
+
+## [1.2.3] - 2026-12-17
+
+### Added
+
+- 日本語 and 繁體中文.
+
+## [1.0.0] - 2026-01-02
+
+- Initial release.
+
+[1.2.3]: https://example.org
+"""
+
+
+def create_package(root):
+    folder = root / "Packages" / PACKAGE
+    (folder / "Editor").mkdir(parents=True)
+    (folder / "package.json").write_text(json.dumps({
+        "name": PACKAGE, "version": VERSION, "displayName": "My Tool",
+        "author": {"name": "Alice", "email": "dev@example.org"},
+        "vpmDependencies": {"com.vrchat.avatars": ">=3.8.0"},
+        "url": "https://example.org/obsolete.zip",
+    }), encoding="utf-8")
+    (root / "CHANGELOG.md").write_text(CHANGELOG, encoding="utf-8")
+    (root / "LICENSE").write_text("Test license", encoding="utf-8")
+    (root / "README.md").write_text("Project", encoding="utf-8")
+    (folder / "Editor.meta").write_text(f"guid: {'b'*32}\nfolderAsset: yes\n", encoding="utf-8")
+    (folder / "Editor/Tool.cs").write_bytes(b"// Tool\n")
+    (folder / "Editor/Tool.cs.meta").write_text(f"guid: {SCRIPT_GUID}\n", encoding="utf-8")
+    return folder
+
+
+class BuildTests(unittest.TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name).resolve()
+        self.folder = create_package(self.root)
+        self.output = self.root / "dist/release"
+
+    def test_two_formats_are_reproducible_and_preserve_source_assets(self):
+        initial = (self.folder / "package.json").read_bytes()
+        (self.folder / ".secret").write_bytes(b"not part of the package")
+        (self.folder / "Samples~").mkdir()
+        (self.folder / "Samples~/readme.md").write_bytes(b"sample")
+        build(self.root, self.output, REPOSITORY, VERSION)
+        other = self.root / "new"
+        build(self.root, other, REPOSITORY)
+        self.assertEqual((self.folder / "package.json").read_bytes(), initial)
+        self.assertEqual({p.name for p in self.output.iterdir()}, {
+            STEM + ".unitypackage", STEM + ".zip", "package.json", "SHA256SUMS.txt",
+        })
+        for file in self.output.iterdir():
+            self.assertEqual(file.read_bytes(), (other / file.name).read_bytes())
+        sums = (self.output / "SHA256SUMS.txt").read_text(encoding="ascii").splitlines()
+        self.assertEqual(len(sums), 3)
+        for line in sums:
+            digest, name = line.split("  ")
+            self.assertEqual(digest, hashlib.sha256((self.output / name).read_bytes()).hexdigest())
+        manifest = (self.output / "package.json").read_bytes()
+        self.assertEqual(json.loads(manifest)["url"], f"https://github.com/{REPOSITORY}/releases/download/{VERSION}/{STEM}.zip")
+        self.assertNotIn("zipSHA256", json.loads(manifest))
+        with ZipFile(self.output / (STEM + ".zip")) as archive:
+            self.assertEqual(archive.read("package.json"), manifest)
+            self.assertNotIn(".secret", archive.namelist())
+            self.assertIn("Samples~/readme.md", archive.namelist())
+            self.assertEqual(archive.read("Editor/Tool.cs.meta"), (self.folder / "Editor/Tool.cs.meta").read_bytes())
+            self.assertEqual(archive.read("LICENSE"), b"Test license")
+        manual = self.output / (STEM + ".unitypackage")
+        self.assertEqual(manual.read_bytes()[10:23], b"archtemp.tar\x00")
+        with tarfile.open(manual, "r:gz") as archive:
+            paths = {archive.extractfile(item).read().decode(): item.name.split("/")[0]
+                     for item in archive if item.name.endswith("/pathname")}
+            self.assertEqual(paths[f"Assets/{PACKAGE}/Editor/Tool.cs"], SCRIPT_GUID)
+            self.assertFalse(any("Samples~" in path for path in paths))
+            self.assertIn(f"Assets/{PACKAGE}/LICENSE", paths)
+            guid = paths[f"Assets/{PACKAGE}/package.json"]
+            self.assertEqual(archive.extractfile(f"{guid}/asset").read(), manifest)
+
+    def test_changelog_exact_section(self):
+        for text in (CHANGELOG, CHANGELOG.replace("\n", "\r\n")):
+            self.assertEqual(release_notes(text.encode(), VERSION), "### Added\n\n- 日本語 and 繁體中文.")
+        for invalid in (CHANGELOG * 2, CHANGELOG.replace("1.2.3", "1.2.30"),
+                        CHANGELOG.replace("12-17", "02-30"), CHANGELOG.replace("- 日本語 and 繁體中文.", "")):
+            with self.assertRaises(ValueError):
+                release_notes(invalid.encode(), VERSION)
+
+    def test_tag_and_output_guards(self):
+        for tag in ("1.2.4", "v1.2.3", "1.2.3-beta"):
+            with self.assertRaisesRegex(ValueError, "Tag"):
+                build(self.root, self.output, REPOSITORY, tag)
+        with self.assertRaises(ValueError):
+            build(self.root, self.folder / "dist", REPOSITORY)
+        with self.assertRaises(ValueError):
+            build(self.root, self.output, "../example")
+        self.assertFalse(self.output.exists())
+        self.output.mkdir(parents=True)
+        with self.assertRaisesRegex(ValueError, "new output"):
+            build(self.root, self.output, REPOSITORY)
+
+    def test_invalid_manifest_or_metadata_never_leaves_partial_release(self):
+        meta = self.folder / "Editor/Tool.cs.meta"
+        for value in (f"guid: {'b' * 32}", "guid: invalid", f"guid: {SCRIPT_GUID}\nfolderAsset: yes"):
+            meta.write_text(value, encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "GUID"):
+                build(self.root, self.output, REPOSITORY)
+        meta.unlink()
+        with self.assertRaisesRegex(ValueError, "Missing Editor/Tool.cs.meta"):
+            build(self.root, self.output, REPOSITORY)
+        (self.folder / "package.json").write_text('{"name":"one","name":"two"}', encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            build(self.root, self.output, REPOSITORY)
+        self.assertFalse(self.output.exists())
+
+    def test_package_selection_is_explicit_if_ambiguous(self):
+        extra = self.root / "Packages/org.example.second"
+        extra.mkdir()
+        (extra / "package.json").write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError, "Expected one"):
+            build(self.root, self.output, REPOSITORY)
+        for path in (".", "../bad", str(self.folder)):
+            with self.assertRaises(ValueError):
+                package_directory(self.root, path)
+        build(self.root, self.output, REPOSITORY, package=f"Packages/{PACKAGE}")
+        self.assertTrue((self.output / "package.json").exists())
