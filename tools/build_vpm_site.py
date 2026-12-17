@@ -319,12 +319,13 @@ def render_page(data, html, images=None):
     )
 
 
-def build(index_path, output, config_path=None, *, github_releases=False, local_release=None):
+def build(index_path, output, config_path=None, *, config=None, github_releases=False, local_release=None):
     if output.exists() or output.is_symlink() or output.resolve().is_relative_to(SITE):
         raise ValueError("Choose a new output directory outside site/")
     raw_index = index_path.read_bytes()
     index = read_object(raw_index, "VPM index")
-    config = read_object(config_path.read_bytes(), "Listing source") if config_path else {}
+    if config is None:
+        config = read_object(config_path.read_bytes(), "Listing source") if config_path else {}
     data = project_index(index, config)
     if github_releases:
         add_github_downloads(data["packages"], os.getenv("GITHUB_TOKEN"))

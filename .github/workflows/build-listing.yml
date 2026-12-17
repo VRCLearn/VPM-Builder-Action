@@ -1,0 +1,150 @@
+name: Build and deploy a VPM site
+
+on:
+    workflow_call:
+        inputs:
+            source:
+                description: Catalog source.json or optional package site display settings
+                type: string
+                default: ''
+            single-package:
+                description: Derive listing metadata from an embedded Unity package
+                type: boolean
+                default: false
+            package:
+                description: Embedded package directory if more than one is present
+                type: string
+                default: ''
+            index-script:
+                description: Optional caller-owned Python catalog builder accepting --output
+                type: string
+                default: ''
+            config-flag:
+                description: Optional source flag for the custom catalog builder
+                type: string
+                default: ''
+            indent:
+                description: JSON indentation for a custom index
+                type: number
+                default: 4
+
+permissions: {}
+
+jobs:
+    build:
+        if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        permissions:
+            contents: read
+            pages: read
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        outputs:
+            artifact_name: ${{ steps.pages.outputs.name }}
+            artifact_id: ${{ steps.upload.outputs.artifact_id }}
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  path: project
+                  persist-credentials: false
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  repository: ${{ job.workflow_repository }}
+                  ref: ${{ job.workflow_sha }}
+                  path: builder
+                  persist-credentials: false
+            - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+              with:
+                  python-version: '3.11'
+            - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+              with:
+                  node-version: '24'
+            - run: npm ci --prefix builder --ignore-scripts --no-audit --no-fund
+            - name: Read the caller's Pages URL
+              id: configuration
+              uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d
+            - name: Build the repository index and website
+              working-directory: project
+              env:
+                  GITHUB_TOKEN: ${{ github.token }}
+                  PAGES_URL: ${{ steps.configuration.outputs.base_url }}
+                  SOURCE: ${{ inputs.source }}
+                  SINGLE: ${{ inputs.single-package }}
+                  PACKAGE_PATH: ${{ inputs.package }}
+                  INDEX_SCRIPT: ${{ inputs.index-script }}
+                  CONFIG_FLAG: ${{ inputs.config-flag }}
+                  INDENT: ${{ inputs.indent }}
+              run: |
+                  set -euo pipefail
+                  args=()
+                  if [[ "$SINGLE" == true ]]; then
+                      if [[ -n "$INDEX_SCRIPT" ]]; then
+                          echo "::error::Choose a package site or a custom catalog index."
+                          exit 1
+                      fi
+                      args+=(--project . --repository "$GITHUB_REPOSITORY" --base-url "$PAGES_URL")
+                      if [[ -n "$PACKAGE_PATH" ]]; then args+=(--package "$PACKAGE_PATH"); fi
+                  else
+                      SOURCE=${SOURCE:-source.json}
+                  fi
+                  if [[ -n "$INDEX_SCRIPT" ]]; then
+                      if [[ -n "$CONFIG_FLAG" ]]; then args+=("$CONFIG_FLAG" "$SOURCE"); fi
+                      index=../catalog.json
+                      python -B -- "$INDEX_SCRIPT" "${args[@]}" --output "$index"
+                      python -B ../builder/tools/render_index.py --index "$index" --source "$SOURCE" --indent "$INDENT" --output ../site
+                      node ../builder/tools/build-material.mjs ../site
+                  else
+                      if [[ -n "$SOURCE" ]]; then args+=(--source "$SOURCE"); fi
+                      python -B ../builder/tools/build_listing.py "${args[@]}" --output ../site
+                  fi
+            - name: Check the generated JavaScript
+              run: node --input-type=module --check < site/app.js
+            - name: Name this build's Pages artifact
+              id: pages
+              run: echo "name=github-pages-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+            - name: Upload the Pages artifact
+              id: upload
+              uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+              with:
+                  name: ${{ steps.pages.outputs.name }}
+                  path: site
+
+    deploy:
+        needs: build
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        permissions:
+            actions: read
+            pages: write
+            id-token: write
+        environment:
+            name: github-pages
+            url: ${{ steps.deployment.outputs.page_url }}
+        steps:
+            - name: Wait for the uploaded Pages artifact
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  ARTIFACT_NAME: ${{ needs.build.outputs.artifact_name }}
+                  ARTIFACT_ID: ${{ needs.build.outputs.artifact_id }}
+              shell: bash
+              run: |
+                  set -euo pipefail
+                  : "${ARTIFACT_NAME:?Missing Pages artifact name}" "${ARTIFACT_ID:?Missing Pages artifact ID}"
+                  endpoint="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=$ARTIFACT_NAME"
+                  for delay in 0 2 4 8 16 30; do
+                      sleep "$delay"
+                      ids=$(gh api "$endpoint" --jq '.artifacts[] | select(.expired == false) | .id')
+                      if [[ "$ids" == "$ARTIFACT_ID" ]]; then
+                          exit 0
+                      fi
+                      if [[ -n "$ids" ]]; then
+                          echo "::error::Unexpected or duplicate artifact for $ARTIFACT_NAME"
+                          exit 1
+                      fi
+                  done
+                  echo "::error::Pages artifact $ARTIFACT_NAME ($ARTIFACT_ID) is not available"
+                  exit 1
+            - name: Deploy GitHub Pages
+              id: deployment
+              uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+              with:
+                  artifact_name: ${{ needs.build.outputs.artifact_name }}
