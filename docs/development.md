@@ -5,10 +5,10 @@ Use Python 3.11 or later. The package builder uses the Python standard library. 
 ## Package preview
 
 ```sh
-python -B tools/build_package.py --root ../Template-VPM-Package --repository Alice/MyTool --output dist/release
+python -B tools/build_package.py --root ../Template-VPM-Package --repository Alice/MyTool --check-listing --output dist/release
 ```
 
-Use `--package Packages/com.alice.mytool` to specify a package. Pass `--tag 1.0.0` to require the version that would be published. Inspect the four files in `dist/release`. Nothing is uploaded.
+Use `--package Packages/com.alice.mytool` to specify a package. Pass `--tag 1.0.0` to require the version that would be published. The package template uses `--check-listing` to check the ZIP against the site’s indexing rules. Omit it for standalone packaging. Inspect the four files in `dist/release`. Nothing is uploaded.
 
 ## Catalog from published packages
 

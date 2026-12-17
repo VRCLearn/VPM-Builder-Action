@@ -17,6 +17,8 @@ The default workflow finds one embedded package under `Packages/`. With several 
 
 On GitHub select **Actions → Build and publish a VPM package → Run workflow** on your branch. Download the artifact from the completed run. A manual run never creates a tag or publishes a release.
 
+The template also checks that the website can index the finished ZIP before publishing. Use [language and region tags](vpm-localization.md) such as `en-US` for translations. Keep the ZIP within 64 MiB and the generated manifest within 1 MiB.
+
 | File | Purpose |
 | --- | --- |
 | `com.alice.mytool-1.0.0.zip` | The VPM archive, with `package.json` at its root |

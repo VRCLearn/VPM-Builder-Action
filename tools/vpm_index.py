@@ -10,10 +10,10 @@ import urllib.request
 import zipfile
 
 if __package__:
-    from .build_vpm_site import semver_order
+    from .build_vpm_site import reserve_package_path, reserved_site_paths, semver_order
     from .localize_vpm_index import JsonObject, PACKAGE_FIELDS, listing_metadata, require_object, validate_localizations
 else:
-    from build_vpm_site import semver_order
+    from build_vpm_site import reserve_package_path, reserved_site_paths, semver_order
     from localize_vpm_index import JsonObject, PACKAGE_FIELDS, listing_metadata, require_object, validate_localizations
 
 
@@ -99,6 +99,16 @@ def manifest_from_zip(data, url, asset=None):
         manifest.pop("localizations", None)
     manifest.update(url=url, zipSHA256=digest)
     return manifest
+
+
+def check_listing_archive(archive, url):
+    """Check the finished ZIP before publishing a package with its own site."""
+    if archive.stat().st_size > MAX_ARCHIVE_BYTES:
+        raise ValueError(f"{archive.name} exceeds the listing limit of {MAX_ARCHIVE_BYTES} bytes")
+    manifest = manifest_from_zip(archive.read_bytes(), url)
+    if not isinstance(manifest.get("description", ""), str):
+        raise ValueError("package.json.description must be a string")
+    reserve_package_path(manifest["name"], reserved_site_paths())
 
 
 def archives(source):

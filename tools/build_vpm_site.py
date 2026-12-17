@@ -22,6 +22,7 @@ else:
 
 
 SITE = Path(__file__).resolve().parents[1] / "site"
+SCRIPT_SOURCE = "listing.js"
 SEMVER = re.compile(
     r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
     r"(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?"
@@ -226,25 +227,33 @@ def project_index(index, config):
     return result
 
 
-def write_package_indexes(index, data, staged):
-    site_paths = {path.name for path in staged.iterdir()} | {
+def reserved_site_paths(directory=SITE):
+    site_paths = {path.name for path in directory.iterdir() if path.name != SCRIPT_SOURCE} | {
         ".git", ".github",
         "assets", "releases", "index.json", "app.js", "LICENSE", "LICENSE-MIT", "LICENSE-APACHE",
     }
-    occupied = {normalize("NFC", name).casefold(): name for name in sorted(site_paths)}
+    return {normalize("NFC", name).casefold(): name for name in sorted(site_paths)}
+
+
+def reserve_package_path(package_id, occupied):
+    if (
+        not package_id or package_id.endswith((".", " ")) or INVALID_DIRECTORY_CHARACTERS.search(package_id)
+        or WINDOWS_DEVICE.fullmatch(package_id.split(".", 1)[0].rstrip(" ").casefold())
+        or len(package_id.encode("utf-8")) > 255
+    ):
+        raise ValueError(f"Package ID {package_id!r} cannot be used as a directory name")
+    path_key = normalize("NFC", package_id).casefold()
+    if path_key in occupied:
+        raise ValueError(f"Package ID {package_id!r} conflicts with site path {occupied[path_key]!r}")
+    occupied[path_key] = package_id
+
+
+def write_package_indexes(index, data, staged):
+    occupied = reserved_site_paths(staged)
     root_identity = text(index.get("id")) or data["sourceUrl"]
     for package in data["packages"]:
         package_id = package["id"]
-        if (
-            not package_id or package_id.endswith((".", " ")) or INVALID_DIRECTORY_CHARACTERS.search(package_id)
-            or WINDOWS_DEVICE.fullmatch(package_id.split(".", 1)[0].rstrip(" ").casefold())
-            or len(package_id.encode("utf-8")) > 255
-        ):
-            raise ValueError(f"Package ID {package_id!r} cannot be used as a directory name")
-        path_key = normalize("NFC", package_id).casefold()
-        if path_key in occupied:
-            raise ValueError(f"Package ID {package_id!r} conflicts with site path {occupied[path_key]!r}")
-        occupied[path_key] = package_id
+        reserve_package_path(package_id, occupied)
         index_url = urljoin(data["sourceUrl"], f"{quote(package_id, safe='')}/index.json")
         identity = json.dumps([root_identity, package_id], separators=(",", ":")).encode("utf-8")
         package_index = {
@@ -338,7 +347,7 @@ def build(index_path, output, config_path=None, *, config=None, github_releases=
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent, prefix=".vpm-listing-") as temporary:
         staged = Path(temporary) / "site"
-        shutil.copytree(SITE, staged, ignore=shutil.ignore_patterns("listing.js"))
+        shutil.copytree(SITE, staged, ignore=shutil.ignore_patterns(SCRIPT_SOURCE))
         for name in ("LICENSE", "LICENSE-MIT", "LICENSE-APACHE"):
             shutil.copyfile(SITE.parent / name, staged / name)
         image_urls = publish_site_images(images, staged)
@@ -346,7 +355,7 @@ def build(index_path, output, config_path=None, *, config=None, github_releases=
         html = staged / "index.html"
         html.write_text(render_page(data, html.read_text(encoding="utf-8"), image_urls), encoding="utf-8")
         listing_json = json.dumps(data, separators=(",", ":"))
-        interactions = (SITE / "listing.js").read_text(encoding="utf-8")
+        interactions = (SITE / SCRIPT_SOURCE).read_text(encoding="utf-8")
         (staged / "app.js").write_text(
             f"const listing = JSON.parse({json.dumps(listing_json)});\n\n{interactions}", encoding="utf-8",
         )

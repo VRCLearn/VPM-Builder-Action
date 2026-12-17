@@ -43,10 +43,12 @@ jobs:
               id: package
               env:
                   PACKAGE_PATH: ${{ inputs.package }}
+                  CHECK_LISTING: ${{ inputs.refresh-listing }}
               run: |
                   set -euo pipefail
                   args=()
                   if [[ -n "$PACKAGE_PATH" ]]; then args+=(--package "$PACKAGE_PATH"); fi
+                  if [[ "$CHECK_LISTING" == true ]]; then args+=(--check-listing); fi
                   if [[ "$GITHUB_EVENT_NAME" == push ]]; then args+=(--tag "$GITHUB_REF_NAME"); fi
                   python -B builder/tools/build_package.py --root project --repository "$GITHUB_REPOSITORY" \
                       --output release-assets "${args[@]}"

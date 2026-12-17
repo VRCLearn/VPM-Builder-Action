@@ -13,8 +13,10 @@ from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile, ZipInfo
 
 if __package__:
     from .archives import verify_unitypackage, write_unitypackage
+    from .vpm_index import check_listing_archive
 else:
     from archives import verify_unitypackage, write_unitypackage
+    from vpm_index import check_listing_archive
 
 
 STABLE = re.compile(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}")
@@ -164,7 +166,7 @@ def checksums(paths):
     return "".join(f"{digest(path)}  {path.name}\n" for path in paths).encode("ascii")
 
 
-def build(root, output, repository, tag=None, package=None):
+def build(root, output, repository, tag=None, package=None, *, check_listing=False):
     root = root.resolve()
     directory = package_directory(root, package)
     if not REPOSITORY.fullmatch(repository):
@@ -200,6 +202,8 @@ def build(root, output, repository, tag=None, package=None):
         with ZipFile(archive) as target:
             if target.namelist() != sorted(files) or any(target.read(path) != data for path, data in files.items()):
                 raise ValueError("ZIP contents differ from the embedded package")
+        if check_listing:
+            check_listing_archive(archive, manifest["url"])
         write_unitypackage(manual, records)
         verify_unitypackage(manual, records)
         standalone.write_bytes(files["package.json"])
@@ -215,9 +219,10 @@ if __name__ == "__main__":
     parser.add_argument("--repository", required=True, help="GitHub owner/repository")
     parser.add_argument("--tag", help="Require the manifest version to match a new tag")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--check-listing", action="store_true", help="Verify this ZIP can be indexed by the package site")
     args = parser.parse_args()
     try:
-        result = build(args.root, args.output, args.repository, args.tag, args.package)
+        result = build(args.root, args.output, args.repository, args.tag, args.package, check_listing=args.check_listing)
     except (OSError, ValueError, BadZipFile, tarfile.TarError) as error:
         parser.exit(1, f"Package build failed: {error}\n")
     print(f"Verified {result['name']} {result['version']} in {args.output}")

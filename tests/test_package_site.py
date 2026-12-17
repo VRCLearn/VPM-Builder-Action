@@ -40,7 +40,7 @@ class SinglePackageTests(unittest.TestCase):
     @patch("tools.build_vpm_site.github_assets")
     def test_built_zip_flows_into_the_index_and_download_menu(self, github_assets, fetch, assets):
         release = self.project / "release"
-        build(self.project, release, REPOSITORY, VERSION)
+        build(self.project, release, REPOSITORY, VERSION, check_listing=True)
         file = next(release.glob("*.zip"))
         assets.return_value = [(self.url, {"size": file.stat().st_size})]
         fetch.return_value = file.read_bytes()
@@ -67,6 +67,31 @@ class SinglePackageTests(unittest.TestCase):
         _, config = package_source(self.project, None, REPOSITORY, self.page)
         with self.assertRaisesRegex(ValueError, "No VPM"):
             make_listing(config, package_id="com.different.package")
+
+    def test_package_site_preflight_rejects_unlistable_manifests_before_publication(self):
+        file = self.folder / "package.json"
+        original = json.loads(file.read_bytes())
+        output = self.project / "release"
+        for fields, message in (
+            ({"localizations": {"en": {"displayName": "A"}}}, "language and region"),
+            ({"description": None}, "description"),
+            ({"description": "a" * 1048576}, "1 MiB"),
+            ({"name": "index.json"}, "conflicts with site path"),
+        ):
+            with self.subTest(reason=message):
+                file.write_text(json.dumps({**original, **fields}), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, message):
+                    build(self.project, output, REPOSITORY, VERSION, check_listing=True)
+                self.assertFalse(output.exists())
+
+    @patch("tools.vpm_index.MAX_ARCHIVE_BYTES", 1)
+    def test_archive_download_limit_applies_only_when_building_for_the_site(self):
+        output = self.project / "release"
+        with self.assertRaisesRegex(ValueError, "listing limit"):
+            build(self.project, output, REPOSITORY, check_listing=True)
+        self.assertFalse(output.exists())
+        build(self.project, output, REPOSITORY)
+        self.assertTrue((output / "package.json").is_file())
 
     def test_customization_cannot_change_repository_or_package_identity(self):
         src = self.project / "source.json"
