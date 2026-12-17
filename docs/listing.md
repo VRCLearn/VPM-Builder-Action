@@ -1,0 +1,99 @@
+# Publish a VPM catalog
+
+[Template-VPM-Listing](https://github.com/VRCLearn/Template-VPM-Listing) can list packages that already have public releases. Their repositories and release processes stay unchanged. For a new package with its own website, see the [package guide](package.md).
+
+## 1. Create the catalog
+
+Select **Use this template → Create a new repository**. This example uses `Alice/Catalog` for the new site and `Alice/MyTool` for an existing repository with a VPM ZIP attached to a public GitHub Release.
+
+Open **Settings → Pages** in the new repository. Under **Build and deployment → Source**, select **GitHub Actions**. The template includes the workflow.
+
+## 2. Edit source.json
+
+Replace the example in the root of your catalog with your details. Remove unused VRCLearn artwork and translations, or replace them with your own.
+
+```json
+{
+    "name": "Alice's Tools",
+    "id": "com.alice.catalog",
+    "author": { "name": "Alice" },
+    "url": "https://alice.github.io/Catalog/index.json",
+    "githubRepos": ["Alice/MyTool"]
+}
+```
+
+- Give the listing a unique, stable ID, separate from package IDs.
+- Use the full public HTTPS address of your catalog's `index.json`. Preserve the repository name's capitalization.
+- Use GitHub owner/repository pairs for `githubRepos`. To include a second repository, add it to the array, for example `["Alice/MyTool", "Bob/AnotherTool"]`.
+- Each release ZIP needs a root `package.json`. The builder reads the package ID and version from that file. Drafts and unrelated GitHub ZIPs without a root manifest are skipped.
+
+For packages hosted elsewhere, include a `packages` array alongside or instead of `githubRepos`. The following fragment goes inside the same configuration.
+
+```json
+{
+    "packages": [
+        {
+            "name": "com.alice.mytool",
+            "releases": ["https://downloads.example.org/MyTool-1.0.0.zip"]
+        }
+    ]
+}
+```
+
+Each direct archive must match the configured package name. The builder checks GitHub asset sizes and digests when provided, rejects conflicting downloads for a version, and requires a valid semantic version. The limits are 64 MiB per ZIP and 1 MiB per package manifest. A build with no usable packages fails before deployment.
+
+## 3. Check the result
+
+Commit the file to the default branch. Open **Actions → Build VPM listing**. For a manual rebuild, choose **Run workflow**, select the default branch and click **Run workflow** again. Wait for a green check mark.
+
+| Alice's example | What to expect |
+| --- | --- |
+| `https://alice.github.io/Catalog/` | MyTool and its latest published stable version, or the highest prerelease if there is no stable version |
+| `https://alice.github.io/Catalog/index.json` | The full catalog URL for VCC or ALCOMD, with package versions, download links and SHA-256 digests |
+| `https://alice.github.io/Catalog/com.alice.mytool/index.json` | A repository for one package, with its own stable ID and all available versions |
+
+The top add button uses the full catalog. Each row adds only that package's repository. A matching `.unitypackage` attachment with the same base filename as the ZIP enables the manual download option.
+
+For external repositories, rebuild manually when they publish, or set **Settings → Secrets and variables → Actions → Variables → New repository variable** with name `VPM_SCHEDULED_REFRESH` and value `true` for a daily refresh. The workflow also refreshes on changes to the catalog configuration, assets or workflow.
+
+## Use an existing repository
+
+To add a catalog to a repository that already publishes packages, copy [build-listing.yml](https://github.com/VRCLearn/Template-VPM-Listing/blob/main/.github/workflows/build-listing.yml) into `.github/workflows/` and add `source.json` at the root. Set `githubRepos` to your package repository. The workflow already pins the builder.
+
+If your own release workflow publishes using `GITHUB_TOKEN`, dispatch **Build VPM listing** after publishing. GitHub normally suppresses automatic release events from that token. The [package template](package.md) already does this.
+
+## Appearance
+
+Add a `description`, [translations](vpm-localization.md) and an optional `infoLink` with `url` and `text` to your configuration. GitHub links use a branch symbol. Other web links use a globe. The text `Source and documentation` has built-in translations.
+
+In a single-package site, set the workflow input `source: source.json` alongside `single-package: true` for custom branding. In this mode the optional file accepts only `theme`, images and `infoLink`. Put listing names and descriptions in the package manifest.
+
+Set optional `theme.color` to a six-digit hex color and `theme.variant` to a Material color scheme. The build generates both light and dark Material 3 colors from the same seed. With no customization, the site uses the defaults of `#6CB6FF` and `vibrant`.
+
+```json
+{
+    "theme": {
+        "color": "#5F8A62",
+        "variant": "tonal-spot"
+    }
+}
+```
+
+The variants are `vibrant`, `tonal-spot`, `fidelity`, `monochrome`, `neutral`, `expressive`, `content`, `rainbow`, and `fruit-salad`. Put these fields in `source.json` before building the site.
+
+### Banner and favicon
+
+Both images are optional. Declare them in `source.json`.
+
+```json
+{
+    "bannerUrl": "assets/banner.png",
+    "bannerDarkUrl": "assets/banner-dark.png",
+    "faviconUrl": "assets/favicon.png",
+    "faviconDarkUrl": "assets/favicon-dark.png"
+}
+```
+
+Without a dark image, the corresponding default image is used in both modes. Each dark image requires its default field. Both images follow the page’s Light, Dark, or System appearance setting. The banner keeps the same 5:1 area in every mode.
+
+Use HTTP(S) URLs or files relative to `source.json`. Local banners support AVIF, GIF, JPEG, PNG, and WebP. Local favicons support ICO and PNG. Each local file can be up to 8 MiB and is copied to the published site.

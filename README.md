@@ -1,0 +1,23 @@
+# VPM Builder Action
+
+Build Unity packages and publish searchable VRChat Package Manager catalogs on GitHub Pages. The builder reads package manifests directly from release ZIPs. It requires no Unity installation or VRChat SDK on the runner.
+
+| Starting point | What it provides |
+| --- | --- |
+| [Package template](https://github.com/VRCLearn/Template-VPM-Package) | An editable Unity project, release attachments and a site for one package. [Package guide](docs/package.md) |
+| [Listing template](https://github.com/VRCLearn/Template-VPM-Listing) | A catalog for existing GitHub repositories or external ZIPs. [Listing guide](docs/listing.md) |
+
+## Workflows
+
+Both entry points are reusable GitHub.com workflows called from a job. The templates pin one reviewed builder revision. The package publisher and the website can also be used independently.
+
+| Workflow | Result |
+| --- | --- |
+| [release-package.yml](.github/workflows/release-package.yml) | A VPM ZIP, a manual UnityPackage, a manifest and SHA-256 checksums. A new stable version tag publishes the matching changelog entry. |
+| [build-listing.yml](.github/workflows/build-listing.yml) | A full repository index, individual package indexes and a localized static site. |
+
+[Workflow reference](docs/workflows.md) · [Localization](docs/vpm-localization.md) · [Local verification](docs/development.md) · [Source and dependency notes](docs/sources.md)
+
+## License
+
+[MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option. Packages retain their own licenses.
