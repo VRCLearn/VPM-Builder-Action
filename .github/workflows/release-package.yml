@@ -1,0 +1,105 @@
+name: Build and publish a VPM package
+
+on:
+    workflow_call:
+        inputs:
+            package:
+                description: Embedded package directory (auto-detect one under Packages by default)
+                type: string
+                default: ''
+            refresh-listing:
+                description: Run the caller's build-listing.yml after publishing
+                type: boolean
+                default: false
+
+permissions: {}
+
+jobs:
+    build:
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref_type == 'tag' && github.event.created)
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        permissions:
+            contents: read
+        outputs:
+            artifact: ${{ steps.package.outputs.artifact }}
+            checksums: ${{ steps.package.outputs.checksums }}
+            revision: ${{ steps.package.outputs.revision }}
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  path: project
+                  persist-credentials: false
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  repository: ${{ job.workflow_repository }}
+                  ref: ${{ job.workflow_sha }}
+                  path: builder
+                  persist-credentials: false
+            - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+              with:
+                  python-version: '3.11'
+            - name: Build and verify both package formats
+              id: package
+              env:
+                  PACKAGE_PATH: ${{ inputs.package }}
+              run: |
+                  set -euo pipefail
+                  args=()
+                  if [[ -n "$PACKAGE_PATH" ]]; then args+=(--package "$PACKAGE_PATH"); fi
+                  if [[ "$GITHUB_EVENT_NAME" == push ]]; then args+=(--tag "$GITHUB_REF_NAME"); fi
+                  python -B builder/tools/build_package.py --root project --repository "$GITHUB_REPOSITORY" \
+                      --output release-assets "${args[@]}"
+                  digest=$(sha256sum release-assets/SHA256SUMS.txt)
+                  echo "checksums=${digest%% *}" >> "$GITHUB_OUTPUT"
+                  echo "revision=$(git -C project rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+                  echo "artifact=vpm-release-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+              with:
+                  name: ${{ steps.package.outputs.artifact }}
+                  path: release-assets/
+                  if-no-files-found: error
+
+    publish:
+        if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created
+        needs: build
+        concurrency: publish-vpm-package-${{ github.ref }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        permissions:
+            contents: write
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  repository: ${{ job.workflow_repository }}
+                  ref: ${{ job.workflow_sha }}
+                  path: builder
+                  persist-credentials: false
+            - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+              with:
+                  python-version: '3.11'
+            - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+              with:
+                  name: ${{ needs.build.outputs.artifact }}
+                  path: release-assets
+            - name: Publish the verified attachments and changelog
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  BUILD_COMMIT: ${{ needs.build.outputs.revision }}
+                  CHECKSUM_DIGEST: ${{ needs.build.outputs.checksums }}
+              run: python -B builder/tools/publish.py
+
+    refresh:
+        needs: publish
+        if: inputs.refresh-listing
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        permissions:
+            actions: write
+        steps:
+            - name: Refresh the package website from the default branch
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  GH_REPO: ${{ github.repository }}
+                  DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+              run: gh workflow run build-listing.yml --ref "$DEFAULT_BRANCH"
