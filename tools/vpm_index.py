@@ -1,0 +1,169 @@
+"""Build a VPM repository directly from public ZIP assets."""
+
+import hashlib
+import io
+import json
+import os
+import re
+import urllib.parse
+import urllib.request
+import zipfile
+
+if __package__:
+    from .build_vpm_site import semver_order
+    from .localize_vpm_index import JsonObject, PACKAGE_FIELDS, listing_metadata, require_object, validate_localizations
+else:
+    from build_vpm_site import semver_order
+    from localize_vpm_index import JsonObject, PACKAGE_FIELDS, listing_metadata, require_object, validate_localizations
+
+
+REPOSITORY = re.compile(r"[A-Za-z0-9_-]+/(?!\.{1,2}$)[A-Za-z0-9_.-]+")
+MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
+
+
+def https_url(value):
+    if isinstance(value, str):
+        url = urllib.parse.urlsplit(value)
+        if url.scheme == "https" and url.hostname and url.username is None and not url.fragment:
+            return value
+    raise ValueError("Expected an HTTPS URL without credentials or fragment")
+
+
+class SafeRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, response, code, message, headers, new_url):
+        https_url(new_url)
+        return super().redirect_request(request, response, code, message, headers, new_url)
+
+
+def download(url, *, api=False, limit=MAX_ARCHIVE_BYTES):
+    request = urllib.request.Request(https_url(url), headers={"User-Agent": "VRCLearn-VPM-Listing"})
+    if api:
+        if urllib.parse.urlsplit(url).netloc != "api.github.com":
+            raise ValueError("Unexpected GitHub API host")
+        if token := os.environ.get("GITHUB_TOKEN"):
+            request.add_unredirected_header("Authorization", "Bearer " + token)
+    with urllib.request.build_opener(SafeRedirect()).open(request, timeout=60) as response:
+        data = response.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(f"Response exceeds {limit} bytes for {url}")
+    return data
+
+
+def release_assets(repository):
+    if not isinstance(repository, str) or not REPOSITORY.fullmatch(repository):
+        raise ValueError("Expected a GitHub owner/repository")
+    page = 1
+    while True:
+        url = f"https://api.github.com/repos/{repository}/releases?per_page=100&page={page}"
+        releases = json.loads(download(url, api=True, limit=16 * 1024 * 1024))
+        if not isinstance(releases, list):
+            raise ValueError(f"Expected a release list for {repository}")
+        for release in releases:
+            if release.get("draft"):
+                continue
+            for asset in release["assets"]:
+                if asset.get("state") != "uploaded" or not asset["name"].lower().endswith(".zip"):
+                    continue
+                link = https_url(asset["browser_download_url"])
+                if not link.lower().startswith(f"https://github.com/{repository.lower()}/releases/download/"):
+                    raise ValueError(f"Unexpected asset URL for {repository}")
+                yield link, asset
+        if len(releases) < 100:
+            return
+        page += 1
+
+
+def manifest_from_zip(data, url, asset=None):
+    digest = hashlib.sha256(data).hexdigest()
+    if asset:
+        if asset.get("size") is not None and asset["size"] != len(data):
+            raise ValueError(f"ZIP size mismatch for {url}")
+        if asset.get("digest") and asset["digest"] != "sha256:" + digest:
+            raise ValueError(f"ZIP SHA-256 mismatch for {url}")
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            entries = [entry for entry in archive.infolist() if entry.filename == "package.json"]
+            if not entries and asset is not None:
+                return None  # A release may include unrelated archives.
+            if len(entries) != 1 or entries[0].file_size > 1024 * 1024:
+                raise ValueError(f"Expected one root package.json up to 1 MiB in {url}")
+            manifest = require_object(json.loads(archive.read(entries[0]), object_pairs_hook=JsonObject), url)
+    except (zipfile.BadZipFile, UnicodeError, json.JSONDecodeError) as error:
+        raise ValueError(f"Invalid ZIP or package.json at {url}: {error}") from error
+    name, version = manifest.get("name"), manifest.get("version")
+    if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*", name):
+        raise ValueError(f"Invalid package name in {url}")
+    if not isinstance(version, str) or semver_order(version) is None:
+        raise ValueError(f"Invalid version for {name} in {url}")
+    if not validate_localizations(manifest, f"package.json ({name}@{version})", PACKAGE_FIELDS):
+        manifest.pop("localizations", None)
+    manifest.update(url=url, zipSHA256=digest)
+    return manifest
+
+
+def archives(source):
+    repositories = source.get("githubRepos", [])
+    packages = source.get("packages", [])
+    if not isinstance(repositories, list) or not isinstance(packages, list):
+        raise ValueError("githubRepos and packages must be arrays")
+    for repository in repositories:
+        for link, asset in release_assets(repository):
+            yield link, asset, None
+    for package in packages:
+        name = require_object(package, "packages entry").get("name")
+        links = package.get("releases")
+        if not isinstance(name, str) or not name or not isinstance(links, list) or not links:
+            raise ValueError("Each package needs a name and a nonempty releases array")
+        for link in links:
+            yield link, None, name
+
+
+def make_listing(source, local_release=None):
+    author = require_object(source.get("author"), "author")
+    index = {
+        "name": source.get("name"),
+        "author": author.get("name"),
+        "url": source.get("url"),
+        "id": source.get("id"),
+        "packages": {},
+    }
+    if local_release:
+        base = urllib.parse.urlsplit(index["url"])
+        if base.scheme not in {"http", "https"} or base.hostname not in {"localhost", "127.0.0.1", "::1"}:
+            raise ValueError("Local release preview requires a loopback VPM index URL")
+    else:
+        https_url(index["url"])
+    for key in ("name", "author", "id"):
+        if not isinstance(index[key], str) or not index[key].strip():
+            raise ValueError(f"Missing listing {key}")
+    listing_metadata(index, source)
+    for url, asset, expected in archives(source):
+        if not isinstance(url, str):
+            raise ValueError("Expected a ZIP URL")
+        if local_release:
+            parsed = urllib.parse.urlsplit(url)
+            if (parsed.scheme, parsed.netloc) != (base.scheme, base.netloc):
+                raise ValueError("Local release URL must match the preview host")
+            filename = urllib.parse.unquote(parsed.path.rsplit("/", 1)[-1])
+            path = (local_release / filename).resolve()
+            if path.parent != local_release.resolve() or not filename.endswith(".zip"):
+                raise ValueError("Invalid local release path")
+            with path.open("rb") as stream:
+                data = stream.read(MAX_ARCHIVE_BYTES + 1)
+            if len(data) > MAX_ARCHIVE_BYTES:
+                raise ValueError(f"ZIP too large at {url}")
+        else:
+            data = download(url)
+        manifest = manifest_from_zip(data, url, asset)
+        if manifest is None:
+            continue
+        name, version = manifest["name"], manifest["version"]
+        if expected and name != expected:
+            raise ValueError(f"Expected {expected}, found {name} in {url}")
+        versions = index["packages"].setdefault(name, {"versions": {}})["versions"]
+        if version in versions and versions[version] != manifest:
+            raise ValueError(f"Conflicting ZIPs for {name}@{version}")
+        versions[version] = manifest
+    if not index["packages"]:
+        raise ValueError("No VPM package release was found.")
+    return index

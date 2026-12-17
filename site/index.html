@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en-US">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <meta name="color-scheme" content="light dark">
+    <meta name="description" content="$listing_description">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="$listing_name">
+    <meta property="og:description" content="$listing_description">
+    <meta property="og:url" content="$page_url">
+    $preview_image
+    $asset_favicon
+    <script src="preferences.js"></script>
+    <title lang="">$listing_name</title>
+    <link rel="stylesheet" href="material-theme.css">
+    <link rel="stylesheet" href="desktop-list.css">
+    <link rel="stylesheet" href="listing.css">
+    <script type="module" src="app.js" blocking="render"></script>
+</head>
+<body>
+    <main class="listing">
+        <header class="listing-header">
+            $asset_banner
+            <h1 id="listing-title" class="md-typescale-headline-large" lang="">$listing_name</h1>
+            <p id="listing-description" class="listing-description" lang="">$listing_description</p>
+            <p class="listing-publisher">Published by <span id="publisher-name">$publisher</span></p>
+        </header>
+
+        <section class="catalog" aria-label="VPM package listing" data-i18n-label="VPM package listing">
+            <div class="repository-source" data-repository-source hidden>
+                <div class="repository-source-controls">
+                    <input class="field" data-source-url aria-label="Listing URL" data-i18n-label="Listing URL" value="$source_url" readonly>
+                    <div class="repository-source-actions">
+                        <a class="button primary" id="add-to-vcc" href="$vcc_add_url" data-i18n="Add to VCC/ALCOMD">Add to VCC/ALCOMD</a>
+                        <button class="button tonal with-icon" data-copy-url aria-label="Copy URL" data-i18n-label="Copy URL">
+                            <svg aria-hidden="true"><use href="#icon-copy"></use></svg>
+                            <span data-i18n="Copy">Copy</span>
+                        </button>
+                    </div>
+                </div>
+                <span class="copy-status" data-copy-status role="status"></span>
+            </div>
+            <div class="listing-controls">
+                <search hidden>
+                    <label class="search-field">
+                        <svg aria-hidden="true"><use href="#icon-search"></use></svg>
+                        <input id="package-search" class="field" type="search" placeholder=" " autocomplete="off">
+                        <span data-i18n="Search packages">Search packages</span>
+                    </label>
+                </search>
+                <div class="listing-actions">
+                    <div id="listing-toolbar" class="listing-toolbar" hidden>
+                        <button id="language-button" class="icon-button" aria-haspopup="listbox" aria-controls="language-menu"
+                            aria-expanded="false" aria-label="Language" title="Language" data-i18n-label="Language">
+                            <svg aria-hidden="true"><use href="#icon-translate"></use></svg>
+                        </button>
+                        <div class="menu" id="language-menu" data-preference="language" role="listbox"
+                            aria-label="Language" data-i18n-label="Language" hidden>
+                            <button role="option" data-value="system" data-i18n="System">System</button>
+                            <button role="option" data-value="en-US" lang="en-US">English</button>
+                            <button role="option" data-value="zh-CN" lang="zh-CN">简体中文</button>
+                            <button role="option" data-value="zh-TW" lang="zh-TW">繁體中文</button>
+                            <button role="option" data-value="ja-JP" lang="ja-JP">日本語</button>
+                            <button role="option" data-value="ko-KR" lang="ko-KR">한국어</button>
+                        </div>
+                        <button id="color-mode-button" class="icon-button" aria-haspopup="listbox" aria-controls="color-mode-menu"
+                            aria-expanded="false" aria-label="Color mode" title="Color mode" data-i18n-label="Color mode">
+                            <svg aria-hidden="true"><use href="#icon-contrast"></use></svg>
+                        </button>
+                        <div class="menu" id="color-mode-menu" data-preference="appearance" role="listbox"
+                            aria-label="Color mode" data-i18n-label="Color mode" hidden>
+                            <button role="option" data-value="system">
+                                <svg aria-hidden="true"><use href="#icon-contrast"></use></svg>
+                                <span data-i18n="System">System</span>
+                            </button>
+                            <button role="option" data-value="light">
+                                <svg aria-hidden="true"><use href="#icon-light-mode"></use></svg>
+                                <span data-i18n="Light">Light</span>
+                            </button>
+                            <button role="option" data-value="dark">
+                                <svg aria-hidden="true"><use href="#icon-dark-mode"></use></svg>
+                                <span data-i18n="Dark">Dark</span>
+                            </button>
+                        </div>
+                    </div>
+                    <a class="icon-button listing-info-link" href="$information_url" target="_blank"
+                        rel="noopener noreferrer" aria-label="$information_text" title="$information_text" $information_i18n>
+                        <svg aria-hidden="true"><use href="#icon-$information_icon"></use></svg>
+                    </a>
+                </div>
+            </div>
+            <div id="package-directory" class="desktop-list-viewport" hidden>
+                <div class="desktop-list-content">
+                    <table class="desktop-list listing-desktop-list" data-sizing="fixed" aria-label="Packages" data-i18n-label="Packages">
+                        <colgroup>
+                            <col><col style="width:var(--package-type-width)"><col style="width:var(--package-actions-width)">
+                        </colgroup>
+                        <thead>
+                            <tr>
+                                <th scope="col" data-i18n="Name">Name</th>
+                                <th scope="col" data-i18n="Type">Type</th>
+                                <th scope="col"><span class="visually-hidden" data-i18n="Actions">Actions</span></th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+            <template id="package-row">
+                <tr class="package-row">
+                    <td class="package-name-cell" data-cell-flow="truncate">
+                        <div class="package-summary">
+                            <div class="package-heading">
+                                <strong class="package-name" lang=""></strong>
+                                <span class="package-version"></span>
+                            </div>
+                            <p class="package-description" lang=""></p>
+                            <code class="package-id"></code>
+                        </div>
+                    </td>
+                    <td data-cell-flow="truncate">
+                        <span class="package-type">
+                            <svg aria-hidden="true"><use></use></svg>
+                            <span></span>
+                        </span>
+                    </td>
+                    <td class="package-actions" data-cell-flow="wrap">
+                        <div class="package-action-group">
+                            <a class="button tonal row-add-vcc"></a>
+                            <span class="package-action-icons">
+                                <button class="icon-button show-details" aria-haspopup="dialog" aria-controls="package-details">
+                                    <svg aria-hidden="true"><use href="#icon-info"></use></svg>
+                                </button>
+                                <button class="icon-button show-menu" aria-haspopup="menu" aria-controls="package-menu" aria-expanded="false">
+                                    <svg aria-hidden="true"><use href="#icon-more"></use></svg>
+                                </button>
+                            </span>
+                        </div>
+                    </td>
+                </tr>
+            </template>
+            <noscript>
+                <p><a href="$source_url">Listing URL</a> · <a href="$vcc_add_url">Add to VCC/ALCOMD</a></p>
+                <ul lang="">$noscript_package_links</ul>
+            </noscript>
+        </section>
+    </main>
+
+    <div class="menu" id="package-menu" role="menu" aria-label="Actions" data-i18n-label="Actions" hidden>
+        <a id="download-package" role="menuitem" target="_blank" rel="noopener noreferrer">
+            <svg aria-hidden="true"><use href="#icon-download"></use></svg>
+            <span data-i18n="Download .ZIP">Download .ZIP</span>
+        </a>
+        <a id="download-unitypackage" role="menuitem" target="_blank" rel="noopener noreferrer" hidden>
+            <svg aria-hidden="true"><use href="#icon-download"></use></svg>
+            <span data-i18n="Download .unitypackage">Download .unitypackage</span>
+        </a>
+    </div>
+
+    <dialog aria-labelledby="details-title" id="package-details" class="listing-dialog">
+        <div class="details-content">
+            <header class="details-header">
+                <div>
+                    <h2 id="details-title" class="md-typescale-headline-small" lang=""></h2>
+                    <div class="details-identity"><code id="details-id"></code><span id="details-version"></span></div>
+                </div>
+                <button class="icon-button" data-close aria-label="Close" title="Close" data-i18n-label="Close" autofocus>
+                    <svg aria-hidden="true"><use href="#icon-close"></use></svg>
+                </button>
+            </header>
+            <section id="details-information" class="details-information">
+                <h3 data-i18n="Package information">Package information</h3>
+                <p id="details-description" lang=""></p>
+            </section>
+            <section id="details-author" class="details-information">
+                <h3 data-i18n="Author">Author</h3>
+                <p><span></span><a target="_blank" rel="noopener noreferrer"></a></p>
+            </section>
+            <section id="details-dependencies" class="details-information">
+                <h3 data-i18n="Dependencies">Dependencies</h3>
+                <ul></ul>
+            </section>
+            <section id="details-keywords" class="details-information">
+                <h3 data-i18n="Keywords">Keywords</h3>
+                <ul class="package-keywords" role="list"></ul>
+            </section>
+            <section id="details-license" class="details-information">
+                <h3 data-i18n="License">License</h3>
+                <p><span></span><a target="_blank" rel="noopener noreferrer"></a></p>
+            </section>
+            <section class="details-information" id="details-links" hidden>
+                <a id="details-docs" data-i18n="Documentation" target="_blank" rel="noopener noreferrer">Documentation</a>
+                <a id="details-changelog" data-i18n="Changelog" target="_blank" rel="noopener noreferrer">Changelog</a>
+            </section>
+            <section class="details-source" data-repository-source>
+                <h3 data-i18n="Package source URL">Package source URL</h3>
+                <div class="details-source-controls">
+                    <input class="field" data-source-url aria-label="Package source URL" data-i18n-label="Package source URL"
+                        readonly>
+                    <button class="button tonal with-icon" data-copy-url aria-label="Copy URL" data-i18n-label="Copy URL">
+                        <svg aria-hidden="true"><use href="#icon-copy"></use></svg>
+                        <span data-i18n="Copy">Copy</span>
+                    </button>
+                </div>
+                <span class="copy-status" data-copy-status role="status"></span>
+            </section>
+        </div>
+    </dialog>
+
+    <svg class="icon-definitions" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <symbol id="icon-translate" viewBox="0 0 24 24">
+            <path d="M2 6h12M8 3v3m3.5 0Q10 14 3 17M5 9q1 3 5 6m1 6 5-12h1l5 12m-9-4h7"/>
+        </symbol>
+        <symbol id="icon-contrast" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="9"/><path fill="currentColor" stroke="none" d="M12 3a9 9 0 0 0 0 18Z"/>
+        </symbol>
+        <symbol id="icon-light-mode" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="5"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>
+        </symbol>
+        <symbol id="icon-dark-mode" viewBox="0 0 24 24">
+            <path d="M20.8 14.2a9.1 9.1 0 1 1-11-11 8 8 0 0 0 11 11Z"/>
+        </symbol>
+        <symbol id="icon-github" viewBox="0 0 24 24">
+            <circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/>
+            <path d="M6 7.5v9m12-9q0 5-6 5t-6 4"/>
+        </symbol>
+        <symbol id="icon-website" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>
+        </symbol>
+        <symbol id="icon-type-account-circle" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="9"/><circle cx="12" cy="9.5" r="3"/><path d="M5.8 18.5q6.2-7 12.4 0"/>
+        </symbol>
+        <symbol id="icon-type-public" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="9"/><path d="M4 8l4 5h3v3l3 1v3m5-14-5 2v3l3 2h4"/>
+        </symbol>
+        <symbol id="icon-type-package" viewBox="0 0 24 24">
+            <path d="M12 2 21 7v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/>
+        </symbol>
+        <symbol id="icon-copy" viewBox="0 0 24 24">
+            <rect x="8" y="8" width="12" height="13" rx="2"/><path d="M5 16H4a1 1 0 0 1-1-1V5q0-2 2-2h9q2 0 2 2"/>
+        </symbol>
+        <symbol id="icon-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+        <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.7"/><path d="M15.5 15.5 21 21"/></symbol>
+        <symbol id="icon-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8.5v.2"/></symbol>
+        <symbol id="icon-more" viewBox="0 0 24 24"><path stroke-width="3" d="M5 12h.05M12 12h.05M19 12h.05"/></symbol>
+        <symbol id="icon-close" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
+    </svg>
+</body>
+</html>
