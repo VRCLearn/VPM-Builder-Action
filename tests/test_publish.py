@@ -58,6 +58,23 @@ class ReleaseTests(unittest.TestCase):
         self.assertNotIn("--clobber", upload.args)
         self.assertEqual(self.api.call_args.kwargs["fields"], {"draft": False, "body": self.release["body"]})
 
+    @patch("tools.publish.time.sleep")
+    def test_delayed_draft_visibility_never_creates_a_second_draft(self, sleep):
+        self.api.side_effect = [{"object": self.commit}, [[]], [[]], [[]], [[self.draft]],
+                                self.draft, {"object": self.commit}, self.release]
+        self.assertEqual(self.run_publish(), "published")
+        self.assertEqual(sleep.call_count, 2)
+        self.gh.assert_called_once()
+        self.assertEqual(self.gh.call_args.args[:3], ("release", "create", VERSION))
+
+    @patch("tools.publish.time.sleep")
+    def test_invisible_draft_times_out_without_uploading(self, sleep):
+        self.api.side_effect = [{"object": self.commit}] + [[[]]] * 7
+        with self.assertRaisesRegex(ValueError, "verify the new release draft"):
+            self.run_publish()
+        self.assertEqual(sleep.call_count, 5)
+        self.gh.assert_called_once()
+
     def test_idempotent_release_and_recoverable_draft(self):
         self.api.side_effect = [{"object": self.commit}, [[self.release]]]
         self.assertEqual(self.run_publish(), "published")

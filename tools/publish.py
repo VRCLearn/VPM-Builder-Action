@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import time
 from zipfile import ZipFile
 
 if __package__:
@@ -89,7 +90,14 @@ def publish(directory, repository, version, revision, expected_checksums):
     if release is None:
         gh("release", "create", version, "--repo", repository, "--verify-tag", "--target", commit,
            "--draft", "--title", f"{name} {version}", "--notes", marker)
-        release = find_release(repository, version)
+        # GitHub can temporarily return the release list from before draft creation.
+        # Retry only the read. Never create another draft on a delayed response.
+        for delay in (0, 1, 2, 4, 8, 16):
+            if delay:
+                time.sleep(delay)
+            release = find_release(repository, version)
+            if release is not None:
+                break
         if not release or not release["draft"]:
             raise ValueError("Could not verify the new release draft")
     missing = missing_assets(release, version, inventory)
