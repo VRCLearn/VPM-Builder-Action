@@ -1,0 +1,59 @@
+name: Verify VPM Builder
+
+on:
+    push:
+    pull_request:
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+jobs:
+    test:
+        strategy:
+            fail-fast: false
+            matrix:
+                os: [ubuntu-latest, windows-latest, macos-latest]
+        runs-on: ${{ matrix.os }}
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+              with:
+                  python-version: '3.11'
+            - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+              with:
+                  node-version: '24'
+            - run: npm ci --ignore-scripts --no-audit --no-fund
+            - run: python -B -X utf8 -m unittest discover -s tests -v
+
+    browser:
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+              with:
+                  python-version: '3.11'
+            - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+              with:
+                  node-version: '24'
+            - run: npm ci --ignore-scripts --no-audit --no-fund
+            - run: npm ci --prefix tests --ignore-scripts --no-audit --no-fund
+            - name: Build and check the local sample catalog
+              run: |
+                  set -euo pipefail
+                  python -B tools/build_demo_release.py build --output dist/releases
+                  python -B tools/build_demo_release.py config --output examples/local.json --base-url http://127.0.0.1:8000/
+                  python -B tools/build_listing.py --source examples/local.json --local-release dist/releases --output dist/site
+                  mv dist/releases dist/site/
+                  node --input-type=module --check < dist/site/app.js
+                  python -m http.server 8000 --bind 127.0.0.1 --directory dist/site &
+                  server=$!
+                  trap 'kill "$server"' EXIT
+                  curl --retry 5 --retry-connrefused --fail --silent --show-error http://127.0.0.1:8000/ -o /dev/null
+                  node tests/check-layout.js
