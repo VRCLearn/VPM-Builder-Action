@@ -6,7 +6,7 @@ The site workflow files in [Template-VPM-Listing](https://github.com/VRCLearn/Te
 
 Builds only from the caller's default branch. Enable GitHub Pages in Actions mode. The caller grants `contents: read`, `actions: read`, `pages: write` and `id-token: write`. The deployment job waits for the exact artifact ID and name produced by the build, including on retries.
 
-Both templates require a [catalog configuration](listing.md) at the repository root. The website uses `source.json` for its metadata and package sources regardless of the number of packages. A missing or invalid file stops the build.
+Both templates use the root [source.json](listing.md) for catalog metadata and package sources. If the file is absent, the workflow skips site setup, building, upload and deployment. An existing site stays online. An invalid configuration fails the build.
 
 | Input | Default | Purpose |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ Manual dispatch builds and verifies a downloadable artifact. Only a push creatin
 | Input | Default | Purpose |
 | --- | --- | --- |
 | `package` | Auto-detect | Path such as `Packages/com.alice.mytool`. Use a directory below the repository root. |
-| `refresh-listing` | `false` | Check the ZIP against the site’s indexing rules before publishing, then dispatch the caller’s `build-listing.yml` from the default branch after the verified release. |
+| `refresh-listing` | `false` | Check the ZIP against the site’s indexing rules when the tagged checkout includes `source.json`, then dispatch the caller’s `build-listing.yml` from the default branch after the verified release. |
 
 ## Updating
 

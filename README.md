@@ -9,7 +9,7 @@ Build Unity packages and publish searchable VRChat Package Manager catalogs on G
 
 ## Workflows
 
-Both entry points are reusable GitHub.com workflows called from a job. Both templates use the same site workflow. It always builds the catalog defined in the repository’s root `source.json`. The package publisher and the website can also be used independently.
+Both entry points are reusable GitHub.com workflows called from a job. Both templates use the same site workflow. The root `source.json` defines the catalog. Omit it to skip site builds. The package publisher and the website can also be used independently.
 
 | Workflow | Result |
 | --- | --- |

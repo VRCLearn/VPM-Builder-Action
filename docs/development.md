@@ -20,7 +20,7 @@ python -m http.server 8000 --bind 127.0.0.1 --directory dist/catalog
 
 Open [the local site](http://127.0.0.1:8000/). The catalog links still point to the configured public URLs. GitHub requests can use `GITHUB_TOKEN` to raise the API rate limit. ZIP requests never receive that token.
 
-Use `--project` for either template. The selected directory must contain `source.json`. To preview the package template after publishing, replace `../Template-VPM-Listing` above with your package repository path.
+Use `--project` for either template. With no root `source.json`, the command reports a skip, exits successfully and leaves the output untouched. Invalid configuration causes an error. To preview the package template after publishing, replace `../Template-VPM-Listing` above with your package repository path.
 
 ## Offline demo and regression tests
 

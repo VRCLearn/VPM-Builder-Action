@@ -13,13 +13,15 @@ Use [Template-VPM-Package](https://github.com/VRCLearn/Template-VPM-Package) for
 
 The default workflow finds one embedded package under `Packages/`. With several embedded packages, set the `package` input in the release workflow to the relative path you want to publish.
 
-Edit the root `source.json` before publishing. Set a unique catalog ID, its name, author, description and public index URL. Replace the example repository in `githubRepos` with your own, such as `["Alice/MyTool"]`. Update or remove the sample translations and artwork. Every catalog uses this file, even when it lists just one package. The first site build needs a published ZIP.
+For package releases without a website, omit the root `source.json` and skip Pages setup. The site workflow reports a skip and leaves any previously deployed site online.
+
+For a website, edit the root `source.json` before publishing. Set a unique catalog ID, its name, author, description and public index URL. Replace the example repository in `githubRepos` with your own, such as `["Alice/MyTool"]`. Update or remove the sample translations and artwork. Every catalog uses this file, even when it lists just one package. The first site build needs a published ZIP.
 
 ## 2. Preview the downloadable files
 
 On GitHub select **Actions → Build and publish a VPM package → Run workflow** on your branch. Download the artifact from the completed run. A manual run never creates a tag or publishes a release.
 
-The template also checks that the website can index the finished ZIP before publishing. Use [language and region tags](vpm-localization.md) such as `en-US` for translations. Keep the ZIP within 64 MiB and the generated manifest within 1 MiB.
+With a root `source.json`, the template also checks that the website can index the finished ZIP before publishing. Use [language and region tags](vpm-localization.md) such as `en-US` for translations. Keep the ZIP within 64 MiB and the generated manifest within 1 MiB.
 
 | File | Purpose |
 | --- | --- |

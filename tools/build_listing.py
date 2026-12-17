@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path
+import stat
 import subprocess
 import sys
 import tempfile
@@ -23,12 +24,16 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def build_listing(project, output, local_release=None, *, index_script=None, config_flag=None, indent=4):
-    if output.exists() or output.is_symlink() or output.resolve().is_relative_to(SITE):
-        raise ValueError("Choose a new output directory outside site/")
     project = project.resolve(strict=True)
     source = project / "source.json"
-    if source.is_symlink() or not source.is_file():
-        raise ValueError(f"Expected a regular source.json file at the repository root: {project}")
+    try:
+        mode = source.lstat().st_mode
+    except FileNotFoundError:
+        return False
+    if not stat.S_ISREG(mode):
+        raise ValueError(f"Expected a regular file at {source}")
+    if output.exists() or output.is_symlink() or output.resolve().is_relative_to(SITE):
+        raise ValueError("Choose a new output directory outside site/")
     config = read_object(source)
 
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -46,6 +51,7 @@ def build_listing(project, output, local_release=None, *, index_script=None, con
             build(index, site, source, config=config, github_releases=local_release is None, local_release=local_release)
         subprocess.run(["node", str(ROOT / "tools/build-material.mjs"), str(site)], check=True)
         site.rename(output)
+    return True
 
 
 def main():
@@ -58,10 +64,13 @@ def main():
     parser.add_argument("--local-release", type=Path, help="directory serving attachments for a loopback catalog preview")
     args = parser.parse_args()
     try:
-        build_listing(**vars(args))
+        built = build_listing(**vars(args))
     except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"VPM listing build failed: {error}\n")
-    print(f"Built VPM package listing in {args.output}")
+    if built:
+        print(f"Built VPM package listing in {args.output}")
+    else:
+        print("Skipping website build because the repository root has no source.json.")
 
 
 if __name__ == "__main__":

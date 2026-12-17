@@ -10,6 +10,8 @@ Open **Settings → Pages** in the new repository. Under **Build and deployment 
 
 ## 2. Edit source.json
 
+Removing the root `source.json` skips future builds and leaves the published site untouched. An empty or invalid file causes a build error.
+
 Replace the example in the root of your catalog with your details. Remove unused VRCLearn artwork and translations, or replace them with your own.
 
 ```json

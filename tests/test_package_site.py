@@ -137,10 +137,31 @@ class PackageCatalogTests(unittest.TestCase):
         self.assertEqual(list(json.loads(raw)["packages"]), ["org.sample.tool"])
         self.assertTrue((site / "material-theme.css").is_file())
 
-    def test_missing_source_fails_even_with_an_embedded_package_or_custom_script(self):
+    @patch("tools.build_listing.subprocess.run")
+    @patch("tools.build_listing.make_listing")
+    def test_missing_source_skips_all_work(self, make_listing, run):
         (self.folder / "source.json").write_text("{}", encoding="utf-8")
-        site = self.project / "site"
+        site = self.project / "dist" / "site"
         for script in (None, "unused.py"):
-            with self.subTest(script=script), self.assertRaisesRegex(ValueError, "source.json"):
-                build_listing(self.project, site, index_script=script)
-            self.assertFalse(site.exists())
+            with self.subTest(script=script):
+                self.assertFalse(build_listing(self.project, site, index_script=script))
+                self.assertFalse(site.parent.exists())
+        make_listing.assert_not_called()
+        run.assert_not_called()
+
+    def test_skipping_preserves_a_previous_site(self):
+        site = self.project / "site"
+        site.mkdir()
+        index = site / "index.json"
+        index.write_bytes(b"previous")
+        self.assertFalse(build_listing(self.project, site))
+        self.assertEqual(index.read_bytes(), b"previous")
+
+    def test_non_file_source_is_an_error(self):
+        (self.project / "source.json").mkdir()
+        with self.assertRaisesRegex(ValueError, "regular file"):
+            build_listing(self.project, self.project / "site")
+
+    def test_missing_project_is_an_error(self):
+        with self.assertRaises(FileNotFoundError):
+            build_listing(self.project / "missing", self.project / "site")
