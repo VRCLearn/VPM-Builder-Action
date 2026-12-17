@@ -20,7 +20,7 @@ The workflow checks the root of the caller’s repository. Both templates use th
 | `config-flag` | Omitted | Optional flag such as `--config` to pass the source path to the custom script. |
 | `indent` | `4` | Indentation of the custom script's JSON index after localization. |
 
-Both templates refresh on release events and pushes that change `source.json`, `assets/` or the site workflow. Set the repository variable `VPM_SCHEDULED_REFRESH` to `true` for a daily refresh. The package template dispatches a refresh after it publishes a release. If you publish via another workflow, dispatch the listing from the default branch using a job with `actions: write`. See [GitHub's event rules](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow).
+Both templates refresh on release events and pushes that change `source.json`, `website/` or the site workflow. Set the repository variable `VPM_SCHEDULED_REFRESH` to `true` for a daily refresh. The package template dispatches a refresh after it publishes a release. If you publish via another workflow, dispatch the listing from the default branch using a job with `actions: write`. See [GitHub's event rules](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow).
 
 ## release-package.yml
 

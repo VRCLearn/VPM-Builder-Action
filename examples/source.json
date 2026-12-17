@@ -25,9 +25,9 @@
             "description": "VRCLearn의 VPM 패키지 배포 목록 예시입니다."
         }
     },
-    "bannerUrl": "assets/vrclearn-banner.png",
-    "bannerDarkUrl": "assets/vrclearn-banner-dark.png",
-    "faviconUrl": "assets/vrclearn-icon.png",
+    "bannerUrl": "website/banner.png",
+    "bannerDarkUrl": "website/banner-dark.png",
+    "faviconUrl": "website/favicon.png",
     "theme": {
         "color": "#6CB6FF",
         "variant": "vibrant"

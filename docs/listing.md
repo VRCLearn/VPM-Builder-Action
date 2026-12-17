@@ -83,14 +83,14 @@ The variants are `vibrant`, `tonal-spot`, `fidelity`, `monochrome`, `neutral`, `
 
 ### Banner and favicon
 
-Both images are optional. Declare them in `source.json`.
+Both images are optional. Keep local files in `website/` and declare them in `source.json`. This directory stays separate from Unity’s `Assets/` on case-insensitive filesystems.
 
 ```json
 {
-    "bannerUrl": "assets/banner.png",
-    "bannerDarkUrl": "assets/banner-dark.png",
-    "faviconUrl": "assets/favicon.png",
-    "faviconDarkUrl": "assets/favicon-dark.png"
+    "bannerUrl": "website/banner.png",
+    "bannerDarkUrl": "website/banner-dark.png",
+    "faviconUrl": "website/favicon.png",
+    "faviconDarkUrl": "website/favicon-dark.png"
 }
 ```
 
