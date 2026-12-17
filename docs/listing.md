@@ -58,7 +58,7 @@ For external repositories, rebuild manually when they publish, or set **Settings
 
 ## Use an existing repository
 
-To add a catalog to a repository that already publishes packages, copy [build-listing.yml](https://github.com/VRCLearn/Template-VPM-Listing/blob/main/.github/workflows/build-listing.yml) into `.github/workflows/` and add `source.json` at the root. Set `githubRepos` to your package repository. The package template already includes the same workflow. Add just the root `source.json` there. All repositories to include must be listed explicitly, including your own. A malformed file stops the build.
+To add a catalog to a repository that already publishes packages, copy [build-listing.yml](https://github.com/VRCLearn/Template-VPM-Listing/blob/main/.github/workflows/build-listing.yml) into `.github/workflows/` and add `source.json` at the root. Set `githubRepos` to your package repository. The package template already includes the same workflow and a root `source.json`. Edit that file to list your own packages. All repositories to include must be listed explicitly, including your own. A malformed file stops the build.
 
 If your own release workflow publishes using `GITHUB_TOKEN`, dispatch **Build VPM listing** after publishing. GitHub normally suppresses automatic release events from that token. The [package template](package.md) already does this.
 

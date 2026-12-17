@@ -11,7 +11,9 @@ Use [Template-VPM-Package](https://github.com/VRCLearn/Template-VPM-Package) for
 5. Replace the sample editor assembly and script with your own assets, assembly name and namespace. New projects should use fresh Unity asset GUIDs to avoid colliding with other copies of the template. Create your new assets in Unity and commit their generated `.meta` files. Preserve existing GUIDs if bringing an existing package.
 6. Reopen the project and commit your work, including the updated package lock. Update the README links and the license files that accompany your package. Replace the sample changelog entry with your actual release notes.
 
-The default workflow finds one embedded package under `Packages/`. With several embedded packages, set the same `package` input in both workflow calls to the relative path you want to publish.
+The default workflow finds one embedded package under `Packages/`. With several embedded packages, set the `package` input in the release workflow to the relative path you want to publish.
+
+Edit the root `source.json` before publishing. Set a unique catalog ID, its name, author, description and public index URL. Replace the example repository in `githubRepos` with your own, such as `["Alice/MyTool"]`. Update or remove the sample translations and artwork. Every catalog uses this file, even when it lists just one package. The first site build needs a published ZIP.
 
 ## 2. Preview the downloadable files
 
@@ -48,25 +50,8 @@ The build includes the package directory, plus README, changelog and license doc
 
 The release job verifies the tag and files, uploads missing files to its own draft and publishes it only after verifying all four remote assets. It refuses to replace an existing mismatched release. If only Pages failed, rerun **Build VPM listing** from the default branch. Do not move a published tag to retry a deployment.
 
-## Customize the website
+## Website appearance
 
-By default the website takes its title and author from the embedded manifest on the default branch. Downloads and package descriptions come from published ZIPs. No second copy of the package metadata is required.
-
-To customize the [appearance](listing.md#appearance) or add other repositories, add `source.json` at the repository root. The workflow uses this file as the complete catalog. Include your own repository in `githubRepos` if you want to keep listing it. The package release workflow stays the same.
-
-For an existing site, keep the ID and URL from its public `index.json`. Here is an example for `Alice/MyTool` and package `com.alice.mytool`.
-
-```json
-{
-    "name": "My Tool",
-    "id": "com.alice.mytool.listing",
-    "author": { "name": "Alice" },
-    "url": "https://alice.github.io/MyTool/index.json",
-    "githubRepos": ["Alice/MyTool"],
-    "theme": { "color": "#5F8A62", "variant": "tonal-spot" }
-}
-```
-
-Add a second entry to `githubRepos` or include [external ZIPs](listing.md). Removing the root file restores the site derived from the embedded package.
+Edit the [catalog configuration](listing.md) to add other GitHub repositories or external ZIPs. Set the [banner, favicon and colors](listing.md#appearance) there. Images live under `website/` and stay outside the Unity package.
 
 [Workflow reference](workflows.md) · [Local builds](development.md) · [VPM package format](https://vcc.docs.vrchat.com/vpm/packages/)

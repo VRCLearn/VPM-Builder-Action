@@ -48,7 +48,7 @@ A package manifest can preserve its original display name for Chinese interfaces
 
 ## Index generation
 
-1. Write the original listing `name`, its `description` when present, and its nonempty `localizations` to the top level of `index.json`. Read those listing fields from the root `source.json`. When absent, derive them from the embedded package manifest and map `displayName` to `name` in both the default text and translations.
+1. Write the original listing `name`, its `description` when present, and its nonempty `localizations` to the top level of `index.json`. Read those listing fields from the root `source.json`.
 2. Read the manifest from the actual ZIP used to generate the VPM record. Each entry under `packages[packageId].versions[version]` contains that manifest's original `displayName`, `description`, and nonempty `localizations` when provided. Localized fields belong to that package version. The builder records the actual download URL and computes SHA-256 from the ZIP bytes.
 3. Publish one index containing all available localizations. Rebuild the index after editing localized listing text. Publish a package version with an updated ZIP manifest to change its localized display text.
 

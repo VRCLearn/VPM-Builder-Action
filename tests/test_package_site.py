@@ -7,11 +7,10 @@ from unittest.mock import patch
 from test_build_package import create_package, PACKAGE, REPOSITORY, VERSION
 from tools.build_package import build
 from tools.build_listing import build_listing
-from tools.package_source import package_source
-from tools.vpm_index import make_listing
+from test_vpm_index import NAME, ZIP, archive, source
 
 
-class SinglePackageTests(unittest.TestCase):
+class PackageCatalogTests(unittest.TestCase):
     def setUp(self):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
@@ -20,20 +19,13 @@ class SinglePackageTests(unittest.TestCase):
         self.page = "https://alice.github.io/MyTool/"
         self.url = f"https://github.com/{REPOSITORY}/releases/download/{VERSION}/{PACKAGE}-{VERSION}.zip"
 
-    def test_project_source_maps_display_names_to_catalog_fields(self):
-        file = self.folder / "package.json"
-        manifest = json.loads(file.read_bytes())
-        manifest["localizations"] = {"ja-JP": {"displayName": "ツール"}, "ko-KR": {"description": "도구"}}
-        file.write_text(json.dumps(manifest), encoding="utf-8")
-        name, config = package_source(self.project, None, REPOSITORY, self.page)
-        self.assertEqual(name, PACKAGE)
-        self.assertEqual(config["id"], PACKAGE + ".listing")
-        self.assertEqual(config["githubRepos"], [REPOSITORY])
-        self.assertEqual(config["url"], self.page + "index.json")
-        self.assertEqual(config["localizations"], {"ja-JP": {"name": "ツール"}, "ko-KR": {"description": "도구"}})
-        for bad in ("http://example.org", None, "https://example.org/#bad"):
-            with self.assertRaises(ValueError):
-                package_source(self.project, None, REPOSITORY, bad)
+    def write_source(self):
+        config = {
+            "name": "Independent catalog", "id": "org.example.catalog",
+            "url": self.page + "index.json", "author": {"name": "Team"},
+            "githubRepos": [REPOSITORY],
+        }
+        (self.project / "source.json").write_text(json.dumps(config), encoding="utf-8")
 
     @patch("tools.vpm_index.release_assets")
     @patch("tools.vpm_index.download")
@@ -49,11 +41,15 @@ class SinglePackageTests(unittest.TestCase):
             for suffix in [".zip", ".unitypackage"]
         ]
         site = self.project / "site"
-        (self.folder / "source.json").write_text("{}", encoding="utf-8")
-        build_listing(self.project, site, repository=REPOSITORY, base_url=self.page, index_script="unused.py")
+        self.write_source()
+        build_listing(self.project, site)
         index = json.loads((site / "index.json").read_bytes())
         self.assertEqual(index["packages"][PACKAGE]["versions"][VERSION]["url"], self.url)
         self.assertEqual(index["url"], self.page + "index.json")
+        self.assertEqual(index["name"], "Independent catalog")
+        self.assertEqual(index["author"], "Team")
+        self.assertNotIn("description", index)
+        self.assertNotIn("localizations", index)
         data = (site / "app.js").read_text(encoding="utf-8").splitlines()[0]
         self.assertIn(self.url[:-4] + ".unitypackage", data)
         self.assertIn(self.page + PACKAGE + "/index.json", data)
@@ -61,13 +57,17 @@ class SinglePackageTests(unittest.TestCase):
 
     @patch("tools.vpm_index.release_assets")
     @patch("tools.vpm_index.download")
-    def test_wrong_package_cannot_replace_the_site(self, fetch, assets):
-        build(self.project, self.project / "release", REPOSITORY)
-        assets.return_value = [(self.url, {})]
-        fetch.return_value = next((self.project / "release").glob("*.zip")).read_bytes()
-        _, config = package_source(self.project, None, REPOSITORY, self.page)
-        with self.assertRaisesRegex(ValueError, "No VPM"):
-            make_listing(config, package_id="com.different.package")
+    @patch("tools.build_vpm_site.github_assets", return_value=[])
+    def test_one_repository_can_contribute_several_package_ids(self, github_assets, fetch, assets):
+        self.write_source()
+        assets.return_value = [(self.url, {}), (self.url.replace(PACKAGE, NAME), {})]
+        fetch.side_effect = [archive(name=PACKAGE), archive()]
+        site = self.project / "site"
+        build_listing(self.project, site)
+        index = json.loads((site / "index.json").read_bytes())
+        self.assertEqual(set(index["packages"]), {PACKAGE, NAME})
+        for name in (PACKAGE, NAME):
+            self.assertTrue((site / name / "index.json").is_file())
 
     def test_package_site_preflight_rejects_unlistable_manifests_before_publication(self):
         file = self.folder / "package.json"
@@ -95,15 +95,14 @@ class SinglePackageTests(unittest.TestCase):
         self.assertTrue((output / "package.json").is_file())
 
     @patch("tools.vpm_index.download")
-    def test_root_source_takes_precedence_and_can_list_only_external_packages(self, fetch):
-        from test_vpm_index import NAME, ZIP, archive, source
+    def test_catalog_can_list_only_external_packages(self, fetch):
 
         config = source(ZIP)
         config["theme"] = {"color": "#6CB6FF", "variant": "tonal-spot"}
         (self.project / "source.json").write_text(json.dumps(config), encoding="utf-8")
         fetch.return_value = archive()
         site = self.project / "site"
-        build_listing(self.project, site, repository=REPOSITORY, base_url=self.page, package="missing")
+        build_listing(self.project, site)
         index = json.loads((site / "index.json").read_bytes())
         self.assertEqual(index["url"], config["url"])
         self.assertEqual(index["id"], config["id"])
@@ -111,16 +110,14 @@ class SinglePackageTests(unittest.TestCase):
         self.assertTrue((site / NAME / "index.json").is_file())
         fetch.assert_called_once_with(ZIP)
 
-    @patch("tools.build_listing.package_source")
-    def test_invalid_root_source_never_publishes_the_embedded_package(self, derive):
+    def test_invalid_root_source_never_publishes_the_embedded_package(self):
         source = self.project / "source.json"
         site = self.project / "site"
         for value in ("", "{", "[]", "{}", '{"theme":{"color":"#6CB6FF"}}'):
             source.write_text(value, encoding="utf-8")
             with self.subTest(document=value), self.assertRaises(ValueError):
-                build_listing(self.project, site, repository=REPOSITORY, base_url=self.page)
+                build_listing(self.project, site)
             self.assertFalse(site.exists())
-        derive.assert_not_called()
 
     def test_custom_catalog_script_runs_from_the_project_with_the_root_source(self):
         config = {"name": "Catalog", "url": self.page + "index.json", "description": "Custom site"}
@@ -140,10 +137,10 @@ class SinglePackageTests(unittest.TestCase):
         self.assertEqual(list(json.loads(raw)["packages"]), ["org.sample.tool"])
         self.assertTrue((site / "material-theme.css").is_file())
 
-    def test_no_config_and_no_package_fails_without_creating_a_site(self):
-        empty = self.project / "empty"
-        empty.mkdir()
+    def test_missing_source_fails_even_with_an_embedded_package_or_custom_script(self):
+        (self.folder / "source.json").write_text("{}", encoding="utf-8")
         site = self.project / "site"
-        with self.assertRaisesRegex(ValueError, "embedded package"):
-            build_listing(empty, site, repository=REPOSITORY, base_url=self.page)
-        self.assertFalse(site.exists())
+        for script in (None, "unused.py"):
+            with self.subTest(script=script), self.assertRaisesRegex(ValueError, "source.json"):
+                build_listing(self.project, site, index_script=script)
+            self.assertFalse(site.exists())

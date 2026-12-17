@@ -128,7 +128,7 @@ def archives(source):
             yield link, None, name
 
 
-def make_listing(source, local_release=None, *, package_id=None):
+def make_listing(source, local_release=None):
     author = require_object(source.get("author"), "author")
     index = {
         "name": source.get("name"),
@@ -168,8 +168,6 @@ def make_listing(source, local_release=None, *, package_id=None):
         if manifest is None:
             continue
         name, version = manifest["name"], manifest["version"]
-        if package_id and name != package_id:
-            continue
         if expected and name != expected:
             raise ValueError(f"Expected {expected}, found {name} in {url}")
         versions = index["packages"].setdefault(name, {"versions": {}})["versions"]

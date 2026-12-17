@@ -6,17 +6,11 @@ The site workflow files in [Template-VPM-Listing](https://github.com/VRCLearn/Te
 
 Builds only from the caller's default branch. Enable GitHub Pages in Actions mode. The caller grants `contents: read`, `actions: read`, `pages: write` and `id-token: write`. The deployment job waits for the exact artifact ID and name produced by the build, including on retries.
 
-The workflow checks the root of the caller’s repository. Both templates use these rules.
-
-| Repository contents | Site |
-| --- | --- |
-| A root `source.json` | Use the [catalog configuration](listing.md), even when a Unity package is present. Invalid configuration stops the build. |
-| No root `source.json` | Derive the site from the embedded manifest, the caller’s releases and the Pages address. |
+Both templates require a [catalog configuration](listing.md) at the repository root. The website uses `source.json` for its metadata and package sources regardless of the number of packages. A missing or invalid file stops the build.
 
 | Input | Default | Purpose |
 | --- | --- | --- |
-| `package` | Auto-detect | Embedded package path if several are present and there is no `source.json`. |
-| `index-script` | Built-in Python builder | Optional repository-relative Python script for a custom catalog. It runs only when the root contains `source.json`. It runs in the caller's working directory with `--output PATH` and a read-only GitHub token. Only use trusted code. |
+| `index-script` | Built-in Python builder | Optional repository-relative Python script for a custom catalog. It runs in the caller's working directory with `--output PATH` and a read-only GitHub token. Only use trusted code. |
 | `config-flag` | Omitted | Optional flag such as `--config` to pass the source path to the custom script. |
 | `indent` | `4` | Indentation of the custom script's JSON index after localization. |
 

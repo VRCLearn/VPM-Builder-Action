@@ -4,12 +4,12 @@ Build Unity packages and publish searchable VRChat Package Manager catalogs on G
 
 | Starting point | What it provides |
 | --- | --- |
-| [Package template](https://github.com/VRCLearn/Template-VPM-Package) | An editable Unity project, release attachments and a site for the package by default. [Package guide](docs/package.md) |
+| [Package template](https://github.com/VRCLearn/Template-VPM-Package) | An editable Unity project, release attachments and a catalog that lists the example repository. [Package guide](docs/package.md) |
 | [Listing template](https://github.com/VRCLearn/Template-VPM-Listing) | A catalog for existing GitHub repositories or external ZIPs. [Listing guide](docs/listing.md) |
 
 ## Workflows
 
-Both entry points are reusable GitHub.com workflows called from a job. Both templates use the same site workflow. It builds the catalog defined by a root `source.json` when present. Otherwise it uses the Unity package and its releases. The package publisher and the website can also be used independently.
+Both entry points are reusable GitHub.com workflows called from a job. Both templates use the same site workflow. It always builds the catalog defined in the repository’s root `source.json`. The package publisher and the website can also be used independently.
 
 | Workflow | Result |
 | --- | --- |

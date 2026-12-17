@@ -20,11 +20,7 @@ python -m http.server 8000 --bind 127.0.0.1 --directory dist/catalog
 
 Open [the local site](http://127.0.0.1:8000/). The catalog links still point to the configured public URLs. GitHub requests can use `GITHUB_TOKEN` to raise the API rate limit. ZIP requests never receive that token.
 
-Use `--project` for either repository. The builder looks for `source.json` directly in that directory. When the file is absent, supply the repository and Pages URL so the builder can use the embedded manifest and published ZIPs. With `Alice/MyTool` checked out beside this repository, run the following command.
-
-```sh
-python -B tools/build_listing.py --project ../MyTool --repository Alice/MyTool --base-url https://alice.github.io/MyTool/ --output dist/package-site
-```
+Use `--project` for either template. The selected directory must contain `source.json`. To preview the package template after publishing, replace `../Template-VPM-Listing` above with your package repository path.
 
 ## Offline demo and regression tests
 
