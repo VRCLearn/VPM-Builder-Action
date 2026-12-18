@@ -1,4 +1,4 @@
-"""Build and verify the VRCLearn VPM listing's three first-party examples."""
+"""Build deterministic package fixtures for offline browser tests."""
 
 import argparse
 from hashlib import sha256
@@ -19,7 +19,7 @@ else:
 
 
 ROOT = Path(__file__).resolve().parents[1]
-REPOSITORY_URL = "https://github.com/VRCLearn/Template-VPM-Listing"
+REPOSITORY_URL = "https://example.org/fixtures"
 VERSION = "1.0.0"
 STABLE_VERSION = re.compile(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}")
 CHECKSUMS = "SHA256SUMS.txt"
@@ -43,10 +43,10 @@ def package_url(package_id, version):
 def manifests():
     localized_descriptions = json.loads((ROOT / "examples/demo-package-localizations.json").read_bytes())
     for kind, title, projects, sdk in EXAMPLES:
-        name = f"com.vrclearn.template-vpm-listing.{kind}-example"
-        display_name = f"VRCLearn {title} Example"
+        name = f"org.example.layout.{kind}"
+        display_name = f"Layout Test ({title})"
         description = f"An empty VPM example for {projects}. Contains only package metadata."
-        folder = f"Assets/VRCLearn/VPMListingExamples/{title}"
+        folder = f"Assets/LayoutTests/{title}"
         guid = uuid5(NAMESPACE_URL, f"{REPOSITORY_URL}#{folder}").hex
         manifest = {
             "name": name,
@@ -58,7 +58,7 @@ def manifests():
                 locale: {"displayName": display_name, "description": localized_description}
                 for locale, localized_description in {"en-US": description, **localized_descriptions[kind]}.items()
             },
-            "author": {"name": "VRCLearn", "email": "vpm@vrclearn.com", "url": "https://github.com/VRCLearn"},
+            "author": {"name": "Layout Tests", "email": "tests@example.org", "url": REPOSITORY_URL},
             "keywords": ["vpm", "example", kind],
             "documentationUrl": f"{REPOSITORY_URL}#readme",
             "changelogUrl": f"{REPOSITORY_URL}/releases/tag/{VERSION}",

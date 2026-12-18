@@ -69,7 +69,7 @@ class BuildDemoReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "loopback"):
             demo.write_config(local_path, versions, "https://example.org/")
 
-    def test_listing_source_points_to_each_self_published_zip(self):
+    def test_fixture_config_matches_each_archive(self):
         config_path = self.root / "source.json"
         demo.write_config(config_path)
         config = json.loads(config_path.read_bytes())
@@ -79,6 +79,6 @@ class BuildDemoReleaseTests(unittest.TestCase):
             name = f"{package['name']}-{demo.VERSION}"
             manifest = json.loads((self.assets / f"{name}.package.json").read_bytes())
             self.assertEqual(package["releases"], [
-                f"https://github.com/VRCLearn/Template-VPM-Listing/releases/download/1.0.0/{package['name']}-1.0.0.zip",
+                f"https://example.org/fixtures/releases/download/1.0.0/{package['name']}-1.0.0.zip",
             ])
             self.assertEqual(package["releases"][0], manifest["url"])

@@ -1,7 +1,7 @@
 {
     "name": "VRCLearn VPM Package Catalog Example",
-    "id": "com.vrclearn.template-vpm-listing",
-    "url": "https://vrclearn.github.io/Template-VPM-Listing/index.json",
+    "id": "org.example.layout",
+    "url": "https://example.org/fixtures/index.json",
     "author": {
         "name": "VRCLearn",
         "url": "https://github.com/VRCLearn"

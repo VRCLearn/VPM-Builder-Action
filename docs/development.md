@@ -24,7 +24,7 @@ Use `--project` for either template. With no root `source.json`, the command rep
 
 ## Offline demo and regression tests
 
-After installing the locked dependencies, the demo runs without GitHub, Unity or a VPM installation. It reproduces the three example packages hosted in the listing template's original release. Google Chrome is required for the browser checks.
+After installing the locked dependencies, the demo runs without GitHub, Unity or a VPM installation. It generates synthetic Avatar, World and general-purpose packages for layout tests. The example.org URLs are placeholders for offline testing. Google Chrome is required for the browser checks.
 
 ```sh
 npm ci --ignore-scripts
