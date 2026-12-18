@@ -41,8 +41,12 @@ class IndexTests(unittest.TestCase):
         release = {"assets": [asset, {"state": "uploaded", "name": "file.unitypackage"}], "prerelease": True}
         fetch.side_effect = [json.dumps([{"draft": True}] * 100), json.dumps([release]), preview, stable]
         config = source(ZIP)
+        config["author"]["url"] = "https://example.org"
+        config["infoLink"] = {"text": "Tools", "url": "https://example.org/tools"}
         config.update(githubRepos=["example/tools"], localizations={"zh-CN": {"name": "工具"}})
         index = make_listing(config)
+        self.assertEqual(index["authorUrl"], config["author"]["url"])
+        self.assertEqual(index["infoLink"], config["infoLink"])
         self.assertIn("page=2", fetch.call_args_list[1].args[0])
         self.assertEqual(index["localizations"], config["localizations"])
         versions = index["packages"][NAME]["versions"]

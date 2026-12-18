@@ -246,6 +246,12 @@ def make_listing(source, local_release=None):
         if not isinstance(index[key], str) or not index[key].strip():
             raise ValueError(f"Missing listing {key}")
     listing_metadata(index, source)
+    if author.get("url"):
+        index["authorUrl"] = https_url(author["url"])
+    if source.get("infoLink"):
+        info = require_object(source["infoLink"], "infoLink")
+        https_url(info.get("url"))
+        index["infoLink"] = info
     repositories = source.get("vpmRepos", [])
     if not isinstance(repositories, list):
         raise ValueError("vpmRepos must be an array")
