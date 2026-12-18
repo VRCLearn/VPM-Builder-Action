@@ -53,6 +53,9 @@ jobs:
                   cp -R examples/website dist/website
                   python -B tools/build_demo_release.py config --output dist/source.json --base-url http://127.0.0.1:8000/
                   python -B tools/build_listing.py --project dist --local-release dist/releases --output dist/site
+                  # A catalog without infoLink must hide the header button.
+                  node -e 'const config = require("./dist/source.json"); delete config.infoLink; require("node:fs").writeFileSync("dist/source.json", JSON.stringify(config))'
+                  python -B tools/build_listing.py --project dist --local-release dist/releases --output dist/site/no-info
                   mv dist/releases dist/site/
                   node --input-type=module --check < dist/site/app.js
                   python -m http.server 8000 --bind 127.0.0.1 --directory dist/site &
@@ -60,3 +63,4 @@ jobs:
                   trap 'kill "$server"' EXIT
                   curl --retry 5 --retry-connrefused --fail --silent --show-error http://127.0.0.1:8000/ -o /dev/null
                   node tests/check-layout.js
+                  node tests/check-layout.js http://127.0.0.1:8000/no-info/

@@ -113,7 +113,27 @@ async function checkDownloads(page, rows, packages) {
     }
 }
 
-async function checkInteractions(page, packages) {
+async function checkInfoLink(page, { informationUrl, informationText }) {
+    const link = page.locator('#listing-info-button');
+    if (!informationUrl || !informationText) {
+        assert(await link.isHidden(), 'Incomplete or absent infoLink must not show a button');
+        assert(!await link.getAttribute('href'), 'Hidden infoLink must not retain a target');
+        return;
+    }
+
+    assert(await link.isVisible());
+    assert.equal(await link.getAttribute('href'), informationUrl);
+    const { hostname } = new URL(informationUrl);
+    const github = hostname === 'github.com' || hostname.endsWith('.github.com');
+    const icon = github ? '#icon-github' : '#icon-website';
+    assert.equal(await link.locator('use').getAttribute('href'), icon);
+    assert.equal(await page.locator(icon + ' path').count(), 1);
+    if (github) {
+        assert.equal(await page.locator(icon).getAttribute('viewBox'), '0 0 512 512');
+    }
+}
+
+async function checkInteractions(page, listing) {
     await page.setViewportSize({ width: 390, height: 780 });
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.locator('#language-button').click();
@@ -128,12 +148,7 @@ async function checkInteractions(page, packages) {
     assert.equal(await page.locator('html').getAttribute('lang'), 'en-US');
     assert.equal(await page.locator('html').getAttribute('data-appearance'), 'dark');
 
-    const infoLink = page.locator('#listing-info-button');
-    if (await infoLink.count() && new URL(await infoLink.getAttribute('href')).hostname === 'github.com') {
-        assert.equal(await infoLink.locator('use').getAttribute('href'), '#icon-github');
-        assert.equal(await page.locator('#icon-github').getAttribute('viewBox'), '0 0 512 512');
-        assert.equal(await page.locator('#icon-github path').count(), 1);
-    }
+    await checkInfoLink(page, listing);
     const source = page.locator('.repository-source');
     await source.locator('[data-copy-url]').click();
     const rootUrl = await source.locator('input').inputValue();
@@ -166,7 +181,7 @@ async function checkInteractions(page, packages) {
     assert(await page.locator('.show-details').evaluate(element => element === document.activeElement));
     await search.fill('');
     assert.equal(await rows.count(), count);
-    await checkDownloads(page, rows, packages);
+    await checkDownloads(page, rows, listing.packages);
     return { packages: count, copy: true, preferences: true, downloads: true };
 }
 
@@ -180,9 +195,9 @@ try {
     await page.goto(process.argv[2] ?? 'http://127.0.0.1:8000/');
     const serialized = (await (await script).text()).split(/\r?\n/u, 1)[0].match(/^const listing = JSON\.parse\((.+)\);$/u);
     assert(serialized, 'Missing catalog data in app.js');
-    const { packages } = JSON.parse(JSON.parse(serialized[1]));
+    const listing = JSON.parse(JSON.parse(serialized[1]));
     console.log(await checkLayout(page));
-    console.log(await checkInteractions(page, packages));
+    console.log(await checkInteractions(page, listing));
     assert.deepEqual(errors, []);
 } finally {
     await browser.close();
