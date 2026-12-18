@@ -46,6 +46,8 @@
     --md-sys-shape-corner-large: 16px;
     --md-sys-shape-corner-extra-large: 28px;
     --md-sys-shape-corner-full: 9999px;
+    --md-outlined-text-field-container-shape: var(--md-sys-shape-corner-medium);
+    --md-menu-container-shape: var(--md-sys-shape-corner-medium);
 }
 
 :root[data-appearance="light"] { color-scheme: light; }

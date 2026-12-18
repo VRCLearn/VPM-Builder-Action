@@ -1,3 +1,4 @@
+import { createElement, createRoot, DesktopList, flushSync } from './material.js';
 import { createTranslator, resolveLocale } from './messages.js';
 
 const toolbar = document.querySelector('#listing-toolbar');
@@ -7,8 +8,7 @@ const menu = document.querySelector('#package-menu');
 const downloadZip = document.querySelector('#download-package');
 const downloadUnityPackage = document.querySelector('#download-unitypackage');
 const search = document.querySelector('#package-search');
-const directory = document.querySelector('#package-directory tbody');
-const rowTemplate = document.querySelector('#package-row');
+const directory = createRoot(document.querySelector('#package-directory'));
 const packageTypes = {
     avatars: { label: 'Avatar', icon: 'account-circle' },
     worlds: { label: 'World', icon: 'public' },
@@ -19,6 +19,10 @@ let locale;
 let t;
 let openPackage;
 
+// Material Web can mark the dialog as scrollable before its first overflow observation.
+const detailScrollStyles = new CSSStyleSheet();
+detailScrollStyles.replaceSync('.scrollable .scroller { overflow-y: auto; }');
+details.shadowRoot.adoptedStyleSheets.push(detailScrollStyles);
 details.querySelector('[data-close]').addEventListener('click', () => details.close());
 
 function setText(parent, selector, text) {
@@ -76,9 +80,18 @@ function renderDetailsList(selector, values) {
     section.hidden = values.length === 0;
 }
 
+function packageTypeCell(type) {
+    const { label, icon } = packageTypes[type] ?? packageTypes.any;
+    return createElement('span', { className: 'package-type' },
+        createElement('svg', { 'aria-hidden': true, focusable: 'false' },
+            createElement('use', { href: `#icon-type-${icon}` })),
+        createElement('span', null, t(label)));
+}
+
 function renderDetails(record) {
     const name = localizedText(record, 'displayName', record.displayName || record.id);
     const description = localizedText(record, 'description');
+    details.ariaLabel = name;
     setText(details, '#details-title', name);
     setText(details, '#details-description', description);
     details.querySelector('#details-information').hidden = !description;
@@ -107,122 +120,82 @@ function showDetails(record) {
     openPackage = record;
     renderDetails(record);
     details.querySelector('[data-copy-status]').textContent = '';
-    details.showModal();
+    details.show();
 }
 
-let popup;
+menu.addEventListener('closed', () => menu.anchorElement?.setAttribute('aria-expanded', 'false'));
 
-function closePopup(restoreFocus = false) {
-    if (!popup) return;
-    const { panel, anchor } = popup;
-    popup = undefined;
-    panel.hidden = true;
-    anchor.setAttribute('aria-expanded', 'false');
-    if (restoreFocus) anchor.focus({ preventScroll: true });
+function rowIcon(name) {
+    return createElement('md-icon', null, createElement('svg', { 'aria-hidden': true },
+        createElement('use', { href: `#icon-${name}` })));
 }
 
-function positionPopup() {
-    if (!popup) return;
-    const { panel, anchor } = popup;
-    const rect = anchor.getBoundingClientRect();
-    const margin = 8;
-    const right = document.documentElement.clientWidth - margin;
-    const bottom = window.innerHeight - margin;
-    const left = Math.min(rect.right, right) - panel.offsetWidth;
-    const top = rect.bottom + panel.offsetHeight <= bottom ? rect.bottom : rect.top - panel.offsetHeight;
-    panel.style.left = Math.max(margin, left) + 'px';
-    panel.style.top = Math.max(margin, top) + 'px';
+function setMenuLink(item, href) {
+    item.hidden = !href;
+    item.disabled = !href;
+    item.href = href;
 }
 
-function togglePopup(panel, anchor) {
-    const same = popup?.anchor === anchor;
-    closePopup();
-    if (same) return;
-    const items = [...panel.querySelectorAll('button, a[href]')].filter(item => !item.hidden);
-    popup = { panel, anchor, items };
+function showActions(anchor, downloadUrl, unityPackageUrl) {
+    menu.anchorElement?.setAttribute('aria-expanded', 'false');
+    setMenuLink(downloadZip, downloadUrl);
+    setMenuLink(downloadUnityPackage, unityPackageUrl);
+    menu.anchorElement = anchor;
     anchor.setAttribute('aria-expanded', 'true');
-    panel.hidden = false;
-    positionPopup();
-    (items.find(item => item.ariaSelected === 'true') ?? items[0]).focus({ preventScroll: true });
+    menu.show();
 }
-
-document.addEventListener('pointerdown', event => {
-    if (popup && !popup.panel.contains(event.target) && !popup.anchor.contains(event.target)) closePopup();
-});
-document.addEventListener('keydown', event => {
-    if (!popup) return;
-    const { items } = popup;
-    const index = items.indexOf(document.activeElement);
-    let next;
-    switch (event.key) {
-        case 'Escape':
-            event.preventDefault();
-            closePopup(true);
-            return;
-        case 'Tab':
-            closePopup(true);
-            return;
-        case 'ArrowDown': next = (index + 1) % items.length; break;
-        case 'ArrowUp': next = (index + items.length - 1) % items.length; break;
-        case 'Home': next = 0; break;
-        case 'End': next = items.length - 1; break;
-        default: return;
-    }
-    event.preventDefault();
-    items[next].focus();
-});
-window.addEventListener('resize', positionPopup);
-window.addEventListener('scroll', () => closePopup());
-menu.addEventListener('click', () => closePopup(true));
 
 function packageRow(record) {
-    const row = rowTemplate.content.firstElementChild.cloneNode(true);
     const name = localizedText(record, 'displayName', record.displayName || record.id);
+    const description = localizedText(record, 'description');
     const values = { name };
-    const type = packageTypes[record.type] ?? packageTypes.any;
-    setText(row, '.package-name', name);
-    row.querySelector('.package-name').title = name;
-    setText(row, '.package-description', localizedText(record, 'description'));
-    setText(row, '.package-id', record.id);
-    setText(row, '.package-type span', t(type.label));
-    row.querySelector('.package-type use').setAttribute('href', '#icon-type-' + type.icon);
-    const add = row.querySelector('.row-add-vcc');
-    add.href = record.vccAddUrl;
-    add.ariaLabel = t('Add to ALCOMD ({name})', values);
-    add.textContent = t('Add to ALCOMD');
-    const info = row.querySelector('.show-details');
-    info.title = t('Package information');
-    info.ariaLabel = t('Details for {name}', values);
-    info.addEventListener('click', () => showDetails(record));
-    const more = row.querySelector('.show-menu');
+    const addLabel = t('Add to ALCOMD ({name})', values);
     const downloadUrl = externalUrl(record.downloadUrl);
-    more.hidden = !downloadUrl;
-    more.title = more.ariaLabel = t('More actions for {name}', values);
-    more.addEventListener('click', () => {
-        downloadZip.href = downloadUrl;
-        const manualUrl = externalUrl(record.unityPackageUrl);
-        downloadUnityPackage.hidden = !manualUrl;
-        if (manualUrl) downloadUnityPackage.href = manualUrl;
-        else downloadUnityPackage.removeAttribute('href');
-        togglePopup(menu, more);
-    });
-    return row;
+    const unityPackageUrl = downloadUrl && externalUrl(record.unityPackageUrl);
+    return {
+        key: record.id,
+        className: 'package-row',
+        cells: [
+            createElement('div', { className: 'package-summary' },
+                createElement('div', { className: 'package-heading' },
+                    createElement('strong', { className: 'package-name', lang: '', title: name }, name)),
+                createElement('p', { className: 'package-description', lang: '', hidden: !description }, description),
+                createElement('code', { className: 'package-id' }, record.id)),
+            packageTypeCell(record.type),
+            createElement('div', { className: 'package-action-group' },
+                createElement('md-filled-tonal-button', {
+                    className: 'row-add-vcc', href: record.vccAddUrl, 'aria-label': addLabel,
+                }, t('Add to ALCOMD')),
+                createElement('span', { className: 'package-action-icons' },
+                    createElement('md-icon-button', {
+                        className: 'show-details', title: t('Package information'), 'aria-label': t('Details for {name}', values),
+                        'aria-haspopup': 'dialog', 'aria-controls': 'package-details', onClick: () => showDetails(record),
+                    }, rowIcon('info')),
+                    downloadUrl && createElement('md-icon-button', {
+                        className: 'show-menu', title: t('More actions for {name}', values), 'aria-label': t('More actions for {name}', values),
+                        'aria-haspopup': 'menu', 'aria-controls': 'package-menu', 'aria-expanded': 'false',
+                        onClick: event => showActions(event.currentTarget, downloadUrl, unityPackageUrl),
+                    }, rowIcon('more')))),
+        ],
+    };
 }
 
 function renderDirectory() {
-    closePopup();
+    if (menu.open) menu.close();
     const query = search.value.trim().toLowerCase();
+    const columns = [
+        { key: 'name', header: t('Name'), className: 'package-name-cell' },
+        { key: 'type', header: t('Type'), width: 'var(--package-type-width)' },
+        { key: 'actions', header: createElement('span', { className: 'visually-hidden' }, t('Actions')), className: 'package-actions', cellFlow: 'wrap', width: 'var(--package-actions-width)' },
+    ];
     const rows = listing.packages.filter(record =>
         [localizedText(record, 'displayName'), record.displayName, record.id]
             .some(value => value.toLowerCase().includes(query)));
-    directory.replaceChildren(...rows.map(packageRow));
-    if (!rows.length) {
-        const cell = directory.insertRow().insertCell();
-        cell.colSpan = 3;
-        cell.className = 'desktop-list-empty';
-        cell.setAttribute('role', 'status');
-        cell.textContent = t('No matching packages.');
-    }
+    directory.render(createElement(DesktopList, {
+        label: t('Packages'), className: 'listing-desktop-list', sizing: 'fixed', scrollMode: 'page', columns,
+        emptyMessage: createElement('span', { role: 'status' }, t('No matching packages.')),
+        rows: rows.map(packageRow),
+    }));
 }
 
 function renderLanguage() {
@@ -240,7 +213,7 @@ function renderLanguage() {
     }
     for (const element of document.querySelectorAll('[data-i18n-label]')) {
         const label = t(element.dataset.i18nLabel);
-        element.setAttribute('aria-label', label);
+        element.setAttribute(element.hasAttribute('label') ? 'label' : 'aria-label', label);
         if (element.hasAttribute('title')) element.title = label;
     }
     const publisherName = document.querySelector('#publisher-name');
@@ -254,31 +227,31 @@ function renderLanguage() {
 function syncPreferenceMenus() {
     for (const control of preferenceMenus) {
         const value = listingPreferences.get(control.dataset.preference);
-        for (const option of control.querySelectorAll('[data-value]')) {
-            option.ariaSelected = String(option.dataset.value === value);
+        for (const option of control.querySelectorAll('md-menu-item')) {
+            option.selected = option.dataset.value === value;
+            option.setAttribute('aria-selected', String(option.selected));
         }
     }
 }
 
 for (const control of preferenceMenus) {
-    const button = toolbar.querySelector(`[aria-controls="${control.id}"]`);
-    document.body.append(control);
-    button.addEventListener('click', () => togglePopup(control, button));
-    button.addEventListener('keydown', event => {
-        if (!popup && ['ArrowUp', 'ArrowDown'].includes(event.key)) {
-            event.preventDefault();
-            togglePopup(control, button);
+    const button = document.getElementById(control.getAttribute('anchor'));
+    button.addEventListener('click', () => { control.open = !control.open; });
+    control.addEventListener('opening', () => button.setAttribute('aria-expanded', 'true'));
+    control.addEventListener('closing', () => button.setAttribute('aria-expanded', 'false'));
+    control.addEventListener('close-menu', event => {
+        const { reason, itemPath } = event.detail;
+        const keyboardSelection = reason.kind === 'keydown' && (reason.key === 'Enter' || reason.key === 'Space');
+        const selected = reason.kind === 'click-selection' || keyboardSelection;
+        if (selected || (reason.kind === 'keydown' && reason.key === 'Escape')) {
+            control.addEventListener('closed', () => button.focus(), { once: true });
         }
-    });
-    control.addEventListener('click', event => {
-        const option = event.target.closest('[data-value]');
-        if (!option) return;
+        if (!selected) return;
         const key = control.dataset.preference;
-        closePopup(true);
-        listingPreferences.set(key, option.dataset.value);
+        listingPreferences.set(key, itemPath[0].dataset.value);
         if (key === 'language') renderLanguage();
         syncPreferenceMenus();
-    });
+    }, { capture: true });
 }
 
 window.addEventListener('languagechange', () => {
@@ -290,19 +263,12 @@ window.addEventListener('listing-preference-change', event => {
 });
 
 search.addEventListener('input', renderDirectory);
-renderLanguage();
-document.querySelector('#package-directory').hidden = false;
-search.closest('search').hidden = false;
+// Commit the initial list before the render-blocking entry module finishes.
+flushSync(renderLanguage);
 syncPreferenceMenus();
 toolbar.hidden = false;
 
-details.addEventListener('click', event => {
-    if (event.target !== details) return;
-    const bounds = details.getBoundingClientRect();
-    if (event.clientX < bounds.left || event.clientX > bounds.right ||
-            event.clientY < bounds.top || event.clientY > bounds.bottom) details.close();
-});
-details.addEventListener('close', () => { openPackage = undefined; });
+details.addEventListener('closed', () => { openPackage = undefined; });
 
 for (const controls of document.querySelectorAll('[data-repository-source]')) {
     const source = controls.querySelector('[data-source-url]');

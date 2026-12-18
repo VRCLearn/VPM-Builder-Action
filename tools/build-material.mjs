@@ -1,12 +1,74 @@
-import { writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
 import { materialThemeStyles } from './material-theme.mjs';
 
 const [directory] = process.argv.slice(2);
 if (process.argv.length !== 3 || !directory) {
     throw new Error('Usage: node tools/build-material.mjs <output-directory>');
 }
+
 const root = fileURLToPath(new URL('..', import.meta.url));
-const styles = await materialThemeStyles(root, directory);
-await writeFile(join(directory, 'material-theme.css'), styles);
+const output = resolve(directory);
+const themeStyles = await materialThemeStyles(root, output);
+const result = await build({
+    absWorkingDir: root,
+    entryPoints: ['components/bundle.ts'],
+    outfile: join(output, 'material.js'),
+    bundle: true,
+    format: 'esm',
+    jsx: 'automatic',
+    minify: true,
+    write: false,
+    metafile: true,
+    banner: { js: '/*! Site and third-party licenses: material-licenses.txt */' },
+    plugins: [{
+        name: 'component-raw-assets',
+        setup(build) {
+            build.onResolve({ filter: /\?raw$/ }, async ({ path, resolveDir, kind }) => {
+                const asset = await build.resolve(path.slice(0, -4), { resolveDir, kind });
+                if (asset.errors.length) return { errors: asset.errors };
+                return { path: asset.path, namespace: 'component-raw' };
+            });
+            build.onLoad({ filter: /.*/, namespace: 'component-raw' }, async ({ path }) => ({
+                contents: await readFile(path, 'utf8'),
+                loader: 'text',
+            }));
+        },
+    }],
+});
+
+const packageDirectories = new Set();
+for (const input of Object.keys(result.metafile.inputs)) {
+    const path = input.replace(/^component-raw:/, '').replaceAll('\\', '/');
+    const directory = path.match(/^(.*node_modules\/(?:@[^/]+\/)?[^/]+)/)?.[1];
+    if (directory) packageDirectories.add(resolve(root, directory));
+}
+
+const notices = await Promise.all(
+    ['LICENSE', 'LICENSE-MIT', 'LICENSE-APACHE', 'docs/sources.md']
+        .map(file => readFile(join(root, file), 'utf8')),
+);
+for (const path of [...packageDirectories].sort()) {
+    const { name, version } = JSON.parse(await readFile(join(path, 'package.json'), 'utf8'));
+    const files = (await readdir(path)).filter(file => /^(?:licen[sc]e|notice|copyrightnotice)(?:\.(?:md|txt))?$/i.test(file));
+    // This release omits the repository license from its npm tarball.
+    if (!files.length && name === 'overlayscrollbars' && version === '2.17.0') {
+        const license = await readFile(join(root, 'components/OverlayScrollbars-2.17.0.LICENSE'), 'utf8');
+        notices.push(`${name} ${version} — upstream LICENSE\n\n${license}`);
+        continue;
+    }
+    if (!files.length) throw new Error(`Missing license for ${name}`);
+    for (const file of files.sort()) {
+        notices.push(`${name} ${version} — ${file}\n\n${await readFile(join(path, file), 'utf8')}`);
+    }
+}
+
+await mkdir(output, { recursive: true });
+await writeFile(join(output, 'material-theme.css'), themeStyles);
+await writeFile(join(output, 'material-licenses.txt'), notices.join('\n\n'));
+for (const file of result.outputFiles) {
+    const name = file.path.endsWith('.css') ? 'desktop-list.css' : 'material.js';
+    await writeFile(join(output, name), file.contents);
+}

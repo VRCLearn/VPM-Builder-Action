@@ -230,6 +230,7 @@ def project_index(index, config):
 def reserved_site_paths(directory=SITE):
     site_paths = {path.name for path in directory.iterdir() if path.name != SCRIPT_SOURCE} | {
         ".git", ".github",
+        "material.js", "desktop-list.css", "material-licenses.txt",
         "assets", "releases", "site.sha256", "index.json", "app.js", "LICENSE", "LICENSE-MIT", "LICENSE-APACHE",
     }
     return {normalize("NFC", name).casefold(): name for name in sorted(site_paths)}

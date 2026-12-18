@@ -16,7 +16,7 @@ async function checkLayout(page) {
             const single = total.replace('VCC/', '');
             for (const button of await page.locator('.row-add-vcc').all()) {
                 assert.equal(await button.innerText(), single);
-                const label = await button.getAttribute('aria-label');
+                const label = await button.locator('a').getAttribute('aria-label');
                 assert(label.includes(single) && !label.includes('VCC/'));
             }
             await page.evaluate(async () => { await document.fonts.ready; });
@@ -90,6 +90,7 @@ async function checkInteractions(page) {
     await page.locator('#language-menu [data-value="en-US"]').click();
     assert.equal(await page.locator('html').getAttribute('lang'), 'en-US');
     await page.locator('#color-mode-button').click();
+    await page.waitForFunction(() => document.activeElement.closest('#color-mode-menu md-menu-item'));
     await page.keyboard.press('End');
     await page.keyboard.press('Enter');
     assert.equal(await page.locator('html').getAttribute('data-appearance'), 'dark');
@@ -97,13 +98,19 @@ async function checkInteractions(page) {
     assert.equal(await page.locator('html').getAttribute('lang'), 'en-US');
     assert.equal(await page.locator('html').getAttribute('data-appearance'), 'dark');
 
+    const infoLink = page.locator('#listing-info-button');
+    if (await infoLink.count() && new URL(await infoLink.getAttribute('href')).hostname === 'github.com') {
+        assert.equal(await infoLink.locator('use').getAttribute('href'), '#icon-github');
+        assert.equal(await page.locator('#icon-github').getAttribute('viewBox'), '0 0 512 512');
+        assert.equal(await page.locator('#icon-github path').count(), 1);
+    }
     const source = page.locator('.repository-source');
     await source.locator('[data-copy-url]').click();
     const rootUrl = await source.locator('input').inputValue();
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), rootUrl);
     assert.equal(new URL(await page.locator('#add-to-vcc').getAttribute('href')).searchParams.get('url'), rootUrl);
 
-    const search = page.locator('#package-search');
+    const search = page.locator('#package-search input');
     const rows = page.locator('.package-row');
     const count = await rows.count();
     const id = await rows.first().locator('.package-id').innerText();
@@ -112,12 +119,12 @@ async function checkInteractions(page) {
     assert.equal(await page.locator('.desktop-list-empty').innerText(), 'No matching packages.');
     await search.fill(id.toUpperCase());
     assert.equal(await rows.count(), 1);
-    const addUrl = new URL(await rows.first().locator('.row-add-vcc').getAttribute('href'));
+    const addUrl = new URL(await rows.first().locator('.row-add-vcc a').getAttribute('href'));
     const expected = new URL(id + '/index.json', rootUrl).href;
     assert.equal(addUrl.searchParams.get('url'), expected);
     await page.locator('.show-details').click();
     const dialog = page.locator('#package-details');
-    assert.equal(await dialog.locator('[data-source-url]').inputValue(), expected);
+    assert.equal(await dialog.locator('[data-source-url] input').inputValue(), expected);
     assert.equal(await dialog.locator('#details-id').innerText(), id);
     const version = await dialog.locator('#details-version').innerText();
     assert.match(version, /^v[0-9]+[.][0-9]+[.][0-9]+/);
@@ -128,14 +135,15 @@ async function checkInteractions(page) {
     await dialog.waitFor({ state: 'hidden' });
     assert(await page.locator('.show-details').evaluate(element => element === document.activeElement));
     await page.locator('.show-menu').click();
-    const menu = page.locator('#package-menu');
+    const menu = page.locator('#package-menu .menu.open');
+    await page.waitForFunction(() => document.activeElement.id === 'download-package');
     const box = await menu.boundingBox();
     assert(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= 390 && box.y + box.height <= 780);
-    const zip = await page.locator('#download-package').getAttribute('href');
+    const zip = await page.locator('#download-package a').getAttribute('href');
     assert(zip.endsWith('.zip'));
-    assert.equal(await page.locator('#download-unitypackage').getAttribute('href'), zip.slice(0, -4) + '.unitypackage');
+    assert.equal(await page.locator('#download-unitypackage a').getAttribute('href'), zip.slice(0, -4) + '.unitypackage');
     await page.keyboard.press('Escape');
-    assert.equal(await page.locator('.show-menu').getAttribute('aria-expanded'), 'false');
+    await page.locator('.show-menu button[aria-expanded=false]').waitFor();
     await search.fill('');
     assert.equal(await rows.count(), count);
     return { packages: count, copy: true, preferences: true, downloads: true };

@@ -268,7 +268,7 @@ class BuildVpmSiteTests(unittest.TestCase):
             directory_data = read_listing_data(output)
             page = (output / "index.html").read_text(encoding="utf-8")
             self.assertIn('<script type="module" src="app.js" blocking="render"></script>', page)
-            self.assertIn("rowTemplate.content", (output / "app.js").read_text(encoding="utf-8"))
+            self.assertIn("createElement(DesktopList, ", (output / "app.js").read_text(encoding="utf-8"))
             self.assertFalse((output / "listing.js").exists())
             self.assertFalse((output / "listing-data.js").exists())
             self.assertIn(f'id="add-to-vcc" href="{project_index(index, {})["vccAddUrl"]}"', page)
@@ -289,6 +289,8 @@ class BuildVpmSiteTests(unittest.TestCase):
         cases = (
             (("assets",), "Package ID 'assets' conflicts with site path 'assets'"),
             (("App.JS",), "Package ID 'App.JS' conflicts with site path 'app.js'"),
+            (("material.js",), "Package ID 'material.js' conflicts with site path 'material.js'"),
+            (("material-licenses.txt",), "Package ID 'material-licenses.txt' conflicts with site path 'material-licenses.txt'"),
             (("desktop-list.css",), "Package ID 'desktop-list.css' conflicts with site path 'desktop-list.css'"),
             (("con.example",), "Package ID 'con.example' cannot be used as a directory name"),
             (("../../outside",), "Package ID '../../outside' cannot be used as a directory name"),
