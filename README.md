@@ -4,8 +4,10 @@ Build Unity packages and publish searchable VRChat Package Manager catalogs on G
 
 | Starting point | What it provides |
 | --- | --- |
-| [Package template](https://github.com/VRCLearn/Template-VPM-Package) | An editable Unity project, release attachments and a catalog that lists the example repository. [Package guide](docs/package.md) |
-| [Listing template](https://github.com/VRCLearn/Template-VPM-Listing) | A catalog for GitHub releases, direct ZIPs and selected packages from VPM indexes. [Listing guide](docs/listing.md) |
+| [Package template](https://github.com/VRCLearn/Template-VPM-Package) | An editable Unity project, release attachments and a catalog that lists the example repository. [Package guide](https://github.com/VRCLearn/VPM-Template-Docs/blob/main/en-US/package.md) |
+| [Listing template](https://github.com/VRCLearn/Template-VPM-Listing) | A catalog for GitHub releases, direct ZIPs and selected packages from VPM indexes. [Listing guide](https://github.com/VRCLearn/VPM-Template-Docs/blob/main/en-US/listing.md) |
+
+[Documentation in five languages](https://github.com/VRCLearn/VPM-Template-Docs)
 
 ## Workflows
 
@@ -16,7 +18,7 @@ Both entry points are reusable GitHub.com workflows called from a job. Both temp
 | [release-package.yml](.github/workflows/release-package.yml) | A VPM ZIP, a manual UnityPackage, a manifest and SHA-256 checksums. A new stable version tag publishes the matching changelog entry. |
 | [build-listing.yml](.github/workflows/build-listing.yml) | A full repository index, individual package indexes and a localized static site. |
 
-[Workflow reference](docs/workflows.md) · [Localization](docs/vpm-localization.md) · [Local verification](docs/development.md) · [Source and dependency notes](docs/sources.md)
+[Package and catalog fields](https://github.com/VRCLearn/VPM-Template-Docs/blob/main/en-US/fields.md) · [Workflow reference](https://github.com/VRCLearn/VPM-Template-Docs/blob/main/en-US/workflows.md) · [Localization](https://github.com/VRCLearn/VPM-Template-Docs/blob/main/en-US/vpm-localization.md) · [Local verification](docs/development.md) · [Source and dependency notes](docs/sources.md)
 
 ## License
 
