@@ -52,6 +52,59 @@ class IndexTests(unittest.TestCase):
         self.assertEqual(versions["2.0.0-beta.10"]["vpmDependencies"], {"com.vrchat.worlds": "^3"})
         self.assertNotIn("localizations", versions["2.0.0-beta.10"])
 
+    @patch("tools.vpm_index.download")
+    def test_imports_selected_versions_without_fetching_archives_or_dependencies(self, fetch):
+        url = "https://other.example.org/vpm.json"
+        config = dict(source(), vpmRepos=[{"url": url, "packages": [NAME]}])
+        versions = {
+            v: {"name": NAME, "version": v, "url": ZIP, "zipSHA256": "a" * 64,
+                "vpmDependencies": {"org.other": "^1"}, "custom": [1, 2]}
+            for v in ("1.0.0", "2.0.0-beta.1")
+        }
+        packages = {NAME: {"versions": versions}, "org.other": {}}
+        fetch.return_value = json.dumps({"packages": packages})
+        self.assertEqual(make_listing(config)["packages"], {NAME: packages[NAME]})
+        fetch.assert_called_once_with(url, limit=16 * 1024 * 1024)
+        with patch("tools.vpm_index.release_assets", return_value=None):
+            config["githubRepos"] = ["alice/first"]
+            self.assertEqual(make_listing(config)["packages"][NAME]["versions"], versions)
+
+    @patch("tools.vpm_index.download")
+    def test_conflicts_across_sources(self, fetch):
+        repo = {"url": "https://other.example.org/vpm.json", "packages": [NAME]}
+        data = archive()
+        manifest = manifest_from_zip(data, ZIP)
+        for conflict in (False, True):
+            versions = {"1.0.0": dict(manifest, url=ASSET) if conflict else manifest}
+            fetch.side_effect = [json.dumps({"packages": {NAME: {"versions": versions}}}), data]
+            config = dict(source(ZIP), vpmRepos=[repo])
+            if conflict:
+                with self.assertRaisesRegex(ValueError, "Conflicting"):
+                    make_listing(config)
+            else:
+                self.assertEqual(make_listing(config)["packages"][NAME]["versions"], versions)
+
+    @patch("tools.vpm_index.download")
+    def test_invalid_repository_inputs_fail_closed(self, fetch):
+        repo = {"url": "https://other.example.org/vpm.json", "packages": [NAME]}
+        for invalid in (None, {}, [{}], [dict(repo, packages=[])], [dict(repo, packages=NAME)],
+                        [dict(repo, url="http://example.org")], [dict(repo, url=source()["url"])]):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                make_listing(dict(source(), vpmRepos=invalid))
+        fetch.assert_not_called()
+        config = dict(source(), vpmRepos=[repo])
+        valid = {"name": NAME, "version": "1.0.0", "url": ZIP}
+        for invalid in (None, dict(valid, name="org.other"), dict(valid, version="2.0.0"),
+                        dict(valid, url="file:///bad"), dict(valid, zipSHA256="bad")):
+            fetch.return_value = json.dumps({"packages": {NAME: {"versions": {"1.0.0": invalid}}}})
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                make_listing(config)
+        for raw in ('{"packages": {}}', '{"packages": {}, "packages": {}}',
+                    json.dumps({"packages": {NAME: {"versions": {}}}})):
+            fetch.return_value = raw
+            with self.assertRaises(ValueError):
+                make_listing(config)
+
     def test_zip_integrity_and_metadata(self):
         data = archive()
         for asset in ({"size": 0}, {"digest": "sha256:wrong"}):

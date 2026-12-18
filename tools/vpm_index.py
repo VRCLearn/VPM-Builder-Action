@@ -1,4 +1,4 @@
-"""Build a VPM repository directly from public ZIP assets."""
+"""Build a VPM repository from public ZIP assets and VPM indexes."""
 
 import hashlib
 import io
@@ -93,15 +93,61 @@ def manifest_from_zip(data, url, asset=None):
             manifest = require_object(json.loads(archive.read(entries[0]), object_pairs_hook=JsonObject), url)
     except (zipfile.BadZipFile, UnicodeError, json.JSONDecodeError) as error:
         raise ValueError(f"Invalid ZIP or package.json at {url}: {error}") from error
+    name, version = validate_identity(manifest, url)
+    if not validate_localizations(manifest, f"package.json ({name}@{version})", PACKAGE_FIELDS):
+        manifest.pop("localizations", None)
+    manifest.update(url=url, zipSHA256=digest)
+    return manifest
+
+
+def validate_identity(manifest, url):
     name, version = manifest.get("name"), manifest.get("version")
     if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*", name):
         raise ValueError(f"Invalid package name in {url}")
     if not isinstance(version, str) or semver_order(version) is None:
         raise ValueError(f"Invalid version for {name} in {url}")
-    if not validate_localizations(manifest, f"package.json ({name}@{version})", PACKAGE_FIELDS):
-        manifest.pop("localizations", None)
-    manifest.update(url=url, zipSHA256=digest)
-    return manifest
+    return name, version
+
+
+def merge_version(index, manifest):
+    name, version = manifest["name"], manifest["version"]
+    versions = index["packages"].setdefault(name, {"versions": {}})["versions"]
+    if version in versions and versions[version] != manifest:
+        raise ValueError(f"Conflicting manifests for {name}@{version}")
+    versions[version] = manifest
+
+
+def unique_object(pairs):
+    obj = JsonObject(pairs)
+    if obj.duplicates:
+        raise ValueError(f"Duplicate VPM index key: {obj.duplicates[0]}")
+    return obj
+
+
+def import_repository(index, repository):
+    url = https_url(require_object(repository, "vpmRepos entry").get("url"))
+    selected = repository.get("packages")
+    if not isinstance(selected, list) or not selected or not all(isinstance(k, str) and k for k in selected):
+        raise ValueError("Each vpmRepos entry requires a nonempty packages array of package IDs")
+    if url == index["url"]:
+        raise ValueError("A catalog cannot import itself")
+    data = json.loads(download(url, limit=16 * 1024 * 1024), object_pairs_hook=unique_object)
+    packages = require_object(require_object(data, url).get("packages"), f"{url}.packages")
+    for name in dict.fromkeys(selected):
+        package = require_object(packages.get(name), f"{url} package {name}")
+        versions = require_object(package.get("versions"), f"{name}.versions")
+        if not versions:
+            raise ValueError(f"No versions for {name} in {url}")
+        for version, manifest in versions.items():
+            label = f"{name}@{version} in {url}"
+            require_object(manifest, label)
+            if validate_identity(manifest, url) != (name, version):
+                raise ValueError(f"Manifest does not match {label}")
+            https_url(manifest.get("url"))
+            digest = manifest.get("zipSHA256")
+            if "zipSHA256" in manifest and (not isinstance(digest, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", digest)):
+                raise ValueError(f"Invalid zipSHA256 for {label}")
+            merge_version(index, manifest)
 
 
 def check_listing_archive(archive, url):
@@ -155,6 +201,13 @@ def make_listing(source, local_release=None):
         if not isinstance(index[key], str) or not index[key].strip():
             raise ValueError(f"Missing listing {key}")
     listing_metadata(index, source)
+    repositories = source.get("vpmRepos", [])
+    if not isinstance(repositories, list):
+        raise ValueError("vpmRepos must be an array")
+    if repositories and local_release:
+        raise ValueError("Local release preview cannot import remote VPM repositories")
+    for repository in repositories:
+        import_repository(index, repository)
     entries = archives(source)
     if entries is None:
         return index  # Every configured repository is still awaiting its first public release.
@@ -181,10 +234,7 @@ def make_listing(source, local_release=None):
         name, version = manifest["name"], manifest["version"]
         if expected and name != expected:
             raise ValueError(f"Expected {expected}, found {name} in {url}")
-        versions = index["packages"].setdefault(name, {"versions": {}})["versions"]
-        if version in versions and versions[version] != manifest:
-            raise ValueError(f"Conflicting ZIPs for {name}@{version}")
-        versions[version] = manifest
+        merge_version(index, manifest)
     if not index["packages"]:
         raise ValueError("No VPM package release was found.")
     return index

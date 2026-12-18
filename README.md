@@ -1,11 +1,11 @@
 # VPM Builder Action
 
-Build Unity packages and publish searchable VRChat Package Manager catalogs on GitHub Pages. The builder reads package manifests directly from release ZIPs. It requires no Unity installation or VRChat SDK on the runner.
+Build Unity packages and publish searchable VRChat Package Manager catalogs on GitHub Pages. The builder reads package manifests from release ZIPs and public VPM indexes. It requires no Unity installation or VRChat SDK on the runner.
 
 | Starting point | What it provides |
 | --- | --- |
 | [Package template](https://github.com/VRCLearn/Template-VPM-Package) | An editable Unity project, release attachments and a catalog that lists the example repository. [Package guide](docs/package.md) |
-| [Listing template](https://github.com/VRCLearn/Template-VPM-Listing) | A catalog for existing GitHub repositories or external ZIPs. [Listing guide](docs/listing.md) |
+| [Listing template](https://github.com/VRCLearn/Template-VPM-Listing) | A catalog for GitHub releases, direct ZIPs and selected packages from VPM indexes. [Listing guide](docs/listing.md) |
 
 ## Workflows
 

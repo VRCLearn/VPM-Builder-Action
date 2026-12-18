@@ -44,6 +44,26 @@ For packages hosted elsewhere, include a `packages` array alongside or instead o
 
 Each direct archive must match the configured package name. The builder checks GitHub asset sizes and digests when provided, rejects conflicting downloads for a version, and requires a valid semantic version. The limits are 64 MiB per ZIP and 1 MiB per package manifest. When all configured repositories have no public releases yet, the workflow skips deployment and leaves any live site untouched. If releases exist but none contain a usable package, the build fails.
 
+### Select packages from another VPM catalog
+
+Add `vpmRepos` to `source.json` to include a dependency such as NDMF alongside your own releases. You can also use it alone or with direct ZIPs.
+
+```json
+{
+    "githubRepos": ["Alice/MyTool"],
+    "vpmRepos": [
+        {
+            "url": "https://vpm.nadena.dev/vpm.json",
+            "packages": ["nadena.dev.ndmf"]
+        }
+    ]
+}
+```
+
+Use a public HTTPS index URL and a nonempty list of exact package IDs. Each build reads the current index (up to 16 MiB) and copies every selected version, including prereleases, with its original manifest and HTTPS download URL. Only use indexes you trust. The builder does not download or verify the upstream ZIPs. If a package disappears upstream, the build fails. Identical manifests for the same ID and version merge. Conflicting ones fail the build.
+
+Declare required versions in your own package’s `vpmDependencies`. The catalog does not add transitive dependencies automatically. List any other required packages explicitly if your users do not already have a source for them. A catalog with imported packages can publish before your first GitHub release.
+
 ## 3. Check the result
 
 Commit the file to the default branch. Open **Actions → Build VPM listing**. For a manual rebuild, choose **Run workflow**, select the default branch and click **Run workflow** again. Wait for a green check mark.

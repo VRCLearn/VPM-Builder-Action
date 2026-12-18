@@ -15,7 +15,7 @@ The default workflow finds one embedded package under `Packages/`. With several 
 
 For package releases without a website, omit the root `source.json` and skip Pages setup. The site workflow reports a skip and leaves any previously deployed site online.
 
-For a website, edit the root `source.json` before publishing. Set a unique catalog ID, its name, author, description and public index URL. Replace the example repository in `githubRepos` with your own, such as `["Alice/MyTool"]`. Update or remove the sample translations and artwork. Every catalog uses this file, even when it lists just one package. Until the first public release, the workflow checks the configuration and skips deployment. The first release triggers another build.
+For a website, edit the root `source.json` before publishing. Set a unique catalog ID, its name, author, description and public index URL. Replace the example repository in `githubRepos` with your own, such as `["Alice/MyTool"]`. Update or remove the sample translations and artwork. Every catalog uses this file, even when it lists just one package. When your repository is the only source, until the first public release, the workflow checks the configuration and skips deployment. The first release triggers another build.
 
 ## 2. Preview the downloadable files
 
@@ -54,6 +54,6 @@ The release job verifies the tag and files, uploads missing files to its own dra
 
 ## Website appearance
 
-Edit the [catalog configuration](listing.md) to add other GitHub repositories or external ZIPs. Set the [banner, favicon and colors](listing.md#appearance) there. Images live under `website/` and stay outside the Unity package.
+Edit the [catalog configuration](listing.md) to add other GitHub repositories, external ZIPs or [selected packages from VPM catalogs](listing.md#select-packages-from-another-vpm-catalog). Set the [banner, favicon and colors](listing.md#appearance) there. Images live under `website/` and stay outside the Unity package.
 
 [Workflow reference](workflows.md) · [Local builds](development.md) · [VPM package format](https://vcc.docs.vrchat.com/vpm/packages/)
