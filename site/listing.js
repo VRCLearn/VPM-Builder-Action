@@ -182,7 +182,6 @@ function packageRow(record) {
     const type = packageTypes[record.type] ?? packageTypes.any;
     setText(row, '.package-name', name);
     row.querySelector('.package-name').title = name;
-    setText(row, '.package-version', `v${record.version}`);
     setText(row, '.package-description', localizedText(record, 'description'));
     setText(row, '.package-id', record.id);
     setText(row, '.package-type span', t(type.label));

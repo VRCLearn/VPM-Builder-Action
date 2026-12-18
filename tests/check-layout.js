@@ -111,6 +111,9 @@ async function checkInteractions(page) {
     const dialog = page.locator('#package-details');
     assert.equal(await dialog.locator('[data-source-url]').inputValue(), expected);
     assert.equal(await dialog.locator('#details-id').innerText(), id);
+    const version = await dialog.locator('#details-version').innerText();
+    assert.match(version, /^v[0-9]+[.][0-9]+[.][0-9]+/);
+    assert(!(await rows.first().locator('.package-summary').innerText()).includes(version));
     await dialog.locator('[data-copy-url]').click();
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), expected);
     await page.keyboard.press('Escape');
