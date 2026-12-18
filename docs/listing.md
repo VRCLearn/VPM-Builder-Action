@@ -78,7 +78,7 @@ Commit the file to the default branch. Open **Actions → Build VPM listing**. F
 
 The top add button uses the full catalog. Each row adds only that package's repository. A matching `.unitypackage` attachment with the same base filename as the ZIP enables the manual download option.
 
-For external repositories, rebuild manually when they publish, or set **Settings → Secrets and variables → Actions → Variables → New repository variable** with name `VPM_SCHEDULED_REFRESH` and value `true` for a daily refresh. The workflow also refreshes on changes to the catalog configuration, assets or workflow.
+The website checks for builder and package changes daily. An unchanged site skips deployment. Run the workflow manually for an immediate refresh. To turn off daily checks, set the Actions repository variable `VPM_SCHEDULED_REFRESH` to `false`. See [workflow updates](workflows.md#updating) for pinning and scheduling details.
 
 ## Use an existing repository
 

@@ -1,10 +1,10 @@
 # Workflow reference
 
-The site workflow files in [Template-VPM-Listing](https://github.com/VRCLearn/Template-VPM-Listing/tree/main/.github/workflows) and [Template-VPM-Package](https://github.com/VRCLearn/Template-VPM-Package/tree/main/.github/workflows) are ready to copy. Use a job-level `uses` reference on GitHub.com. The builder reads its own [workflow repository and SHA](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#job-context) so each call has one pin for the workflow and all supporting code.
+The site workflow files in [Template-VPM-Listing](https://github.com/VRCLearn/Template-VPM-Listing/tree/main/.github/workflows) and [Template-VPM-Package](https://github.com/VRCLearn/Template-VPM-Package/tree/main/.github/workflows) are ready to copy. Use a job-level `uses` reference on GitHub.com. The builder reads its own [workflow repository and SHA](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#job-context) so the workflow and its supporting code come from the same commit, including calls to a branch.
 
 ## build-listing.yml
 
-Builds only from the caller's default branch. Enable GitHub Pages in Actions mode. The caller grants `contents: read`, `actions: read`, `pages: write` and `id-token: write`. The deployment job waits for the exact artifact ID and name produced by the build, including on retries.
+Builds only from the caller's default branch. Enable GitHub Pages in Actions mode. The reusable build receives only `contents: read` and returns `ready`, `artifact_name` and `artifact_id`. The template’s local deployment job holds `actions: read`, `pages: write` and `id-token: write`. It verifies the artifact name and ID within the current run before deploying, including on retries.
 
 Both templates use the root [source.json](listing.md) for catalog metadata and package sources. If the file is absent, the workflow skips site setup, building, upload and deployment. When all configured GitHub sources are awaiting their first public release, the workflow checks the site settings and skips deployment. An existing site stays online. An invalid configuration fails the build.
 
@@ -14,7 +14,7 @@ Both templates use the root [source.json](listing.md) for catalog metadata and p
 | `config-flag` | Omitted | Optional flag such as `--config` to pass the source path to the custom script. |
 | `indent` | `4` | Indentation of the custom script's JSON index after localization. |
 
-Both templates refresh on release events and pushes that change `source.json`, `website/` or the site workflow. Set the repository variable `VPM_SCHEDULED_REFRESH` to `true` for a daily refresh. The package template dispatches a refresh after it publishes a release. If you publish via another workflow, dispatch the listing from the default branch using a job with `actions: write`. See [GitHub's event rules](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow).
+Both templates refresh on release events and pushes that change `source.json`, `website/` or the site workflow. The daily build compares the generated site with the published `site.sha256` and skips deployment when unchanged. Manual runs always redeploy a ready site. Set the repository variable `VPM_SCHEDULED_REFRESH` to `false` to disable scheduled builds. The package template dispatches a refresh after it publishes a release. If you publish via another workflow, dispatch the listing from the default branch using a job with `actions: write`. See [GitHub's event rules](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow).
 
 ## release-package.yml
 
@@ -29,6 +29,8 @@ Manual dispatch builds and verifies a downloadable artifact. Only a push creatin
 
 ## Updating
 
-Review the changes in [VPM-Builder-Action](https://github.com/VRCLearn/VPM-Builder-Action/commits/main/) and copy the full 40-character commit ID. In your caller files, replace the SHA after `.yml@` on each `VRCLearn/VPM-Builder-Action` line. Keep the package and listing workflows pinned to the same revision. Preview the package before publishing your next version.
+The templates follow `VRCLearn/VPM-Builder-Action` on `main` for website builds. The next build picks up changes to the shared code. This trusts the builder to generate the content published by your site. To freeze the website builder, replace `@main` in the template’s `build-listing.yml` with a reviewed full commit SHA. Changes to the template’s own workflow file require a manual update.
 
-Use a public builder revision reachable from the caller. The workflow identity fields used by these workflows are available on GitHub.com. Some offline linters do not yet recognize them.
+Keep `release-package.yml` pinned to a reviewed 40-character commit SHA. Review [builder changes](https://github.com/VRCLearn/VPM-Builder-Action/commits/main/) and test a manual package build when changing that pin. Website updates leave the package build and publication code unchanged.
+
+GitHub may disable [scheduled workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) after 60 days of inactivity in a public repository. Re-enable the workflow in Actions to resume daily checks.
