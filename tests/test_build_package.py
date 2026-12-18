@@ -116,6 +116,15 @@ class BuildTests(unittest.TestCase):
             self.assertNotIn("source.json", archive.namelist())
             self.assertNotIn("website/banner.png", archive.namelist())
 
+    def test_repository_revision_and_notice_metadata(self):
+        (self.root / "NOTICE.md").write_bytes(b"notice")
+        meta = b"guid: " + b"e" * 32 + b"\n"
+        (self.root / "NOTICE.md.meta").write_bytes(meta)
+        result = build(self.root, self.output, REPOSITORY, revision="f" * 40)
+        self.assertEqual(result["sourceRevision"], result["repository"]["revision"])
+        with ZipFile(self.output / f"{STEM}.zip") as archive:
+            self.assertEqual(archive.read("NOTICE.md.meta"), meta)
+
     def test_manual_import_identity(self):
         with self.assertRaisesRegex(ValueError, "Assets"):
             build(self.root, self.output, REPOSITORY, unity_root="Assets/../Tool")

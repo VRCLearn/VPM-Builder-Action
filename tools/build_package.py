@@ -23,7 +23,8 @@ STABLE = re.compile(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}")
 PACKAGE_ID = re.compile(r"[a-z0-9][a-z0-9_-]*(?:\.[a-z0-9][a-z0-9_-]*)+")
 REPOSITORY = re.compile(r"[a-zA-Z0-9_-]+/(?!\.{1,2}$)[a-zA-Z0-9_.-]+")
 GUID = re.compile(rb"^guid: ([0-9a-f]{32})\s*$", re.MULTILINE)
-DOCUMENTS = ("README.md", "CHANGELOG.md", "LICENSE", "LICENSE.md", "LICENSE-MIT", "LICENSE-APACHE")
+DOCUMENTS = ("README.md", "CHANGELOG.md", "LICENSE", "LICENSE.md", "LICENSE-MIT", "LICENSE-APACHE",
+             "LICENSE-MIT.md", "LICENSE-APACHE.md", "NOTICE.md", "THIRD-PARTY-NOTICES.md", "LICENSING.md", "VR-SIMULATION.md")
 CHECKSUMS = "SHA256SUMS.txt"
 
 
@@ -117,6 +118,11 @@ def collect(root, directory):
             if name.casefold() in names:
                 raise ValueError(f"Conflicting document path: {name}")
             files[name] = doc.read_bytes()
+            meta = root / (name + ".meta")
+            if meta.is_symlink():
+                raise ValueError(f"Cannot include linked metadata: {name}.meta")
+            if meta.is_file():
+                files[name + ".meta"] = meta.read_bytes()
     if "CHANGELOG.md" not in files:
         raise ValueError("Include CHANGELOG.md in the package or repository root")
     return files, folders
@@ -179,7 +185,7 @@ def checksums(paths):
     return "".join(f"{digest(path)}  {path.name}\n" for path in paths).encode("ascii")
 
 
-def build(root, output, repository, tag=None, package=None, *, check_listing=False, unity_root=None, root_guid=None):
+def build(root, output, repository, tag=None, package=None, *, check_listing=False, unity_root=None, root_guid=None, revision=None):
     root = root.resolve()
     directory = package_directory(root, package)
     if not REPOSITORY.fullmatch(repository):
@@ -192,6 +198,11 @@ def build(root, output, repository, tag=None, package=None, *, check_listing=Fal
         raise ValueError(f"Tag {tag} does not match package version {version}")
     stem = f"{name}-{version}"
     uri = f"https://github.com/{repository}"
+    if revision is not None:
+        if not re.fullmatch("[0-9a-f]{40}", revision):
+            raise ValueError("Provide the full source commit SHA")
+        manifest["repository"] = {"type": "git", "url": uri + ".git", "revision": revision}
+        manifest["sourceRevision"] = revision
     manifest["url"] = f"{uri}/releases/download/{version}/{stem}.zip"
     manifest.setdefault("documentationUrl", f"{uri}#readme")
     manifest.setdefault("changelogUrl", f"{uri}/releases/tag/{version}")
@@ -229,6 +240,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path.cwd())
     parser.add_argument("--package", help="Package directory relative to the repository root")
+    parser.add_argument("--revision")
     parser.add_argument("--unity-root")
     parser.add_argument("--root-guid")
     parser.add_argument("--repository", required=True, help="GitHub owner/repository")
@@ -238,7 +250,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         result = build(args.root, args.output, args.repository, args.tag, args.package, check_listing=args.check_listing,
-                       unity_root=args.unity_root, root_guid=args.root_guid)
+                       unity_root=args.unity_root, root_guid=args.root_guid, revision=args.revision)
     except (OSError, ValueError, BadZipFile, tarfile.TarError) as error:
         parser.exit(1, f"Package build failed: {error}\n")
     print(f"Verified {result['name']} {result['version']} in {args.output}")

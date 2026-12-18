@@ -54,7 +54,7 @@ jobs:
                   CHECK_LISTING: ${{ inputs.refresh-listing }}
               run: |
                   set -euo pipefail
-                  args=()
+                  args=(--revision "$(git -C project rev-parse HEAD)")
                   if [[ -n "$UNITY_ROOT" ]]; then args+=(--unity-root "$UNITY_ROOT"); fi
                   if [[ -n "$ROOT_GUID" ]]; then args+=(--root-guid "$ROOT_GUID"); fi
                   if [[ -n "$PACKAGE_PATH" ]]; then args+=(--package "$PACKAGE_PATH"); fi
