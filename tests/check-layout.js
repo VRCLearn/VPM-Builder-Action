@@ -83,7 +83,37 @@ async function checkLayout(page) {
     }
 }
 
-async function checkInteractions(page) {
+async function checkDownloads(page, rows, packages) {
+    const records = new Map(packages.map(record => [record.id, record]));
+    const manual = page.locator('#download-unitypackage');
+    const menu = page.locator('#package-menu .menu.open');
+    for (const row of await rows.all()) {
+        const id = await row.locator('.package-id').innerText();
+        const record = records.get(id);
+        assert(record, "Missing download metadata for " + id);
+        const button = row.locator('.show-menu');
+        if (!record.downloadUrl) {
+            assert.equal(await button.count(), 0, id);
+            continue;
+        }
+        await button.click();
+        await page.waitForFunction(() => document.activeElement.id === 'download-package');
+        const box = await menu.boundingBox();
+        assert(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= 390 && box.y + box.height <= 780);
+        assert.equal(await page.locator('#download-package a').getAttribute('href'), new URL(record.downloadUrl).href, id);
+        if (record.unityPackageUrl) {
+            assert(await manual.isVisible(), id);
+            assert.equal(await manual.locator('a').getAttribute('href'), new URL(record.unityPackageUrl).href, id);
+        } else {
+            assert(await manual.isHidden(), id);
+            assert(await manual.evaluate(item => item.disabled && !item.href), id);
+        }
+        await page.keyboard.press('Escape');
+        await button.locator('button[aria-expanded=false]').waitFor();
+    }
+}
+
+async function checkInteractions(page, packages) {
     await page.setViewportSize({ width: 390, height: 780 });
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.locator('#language-button').click();
@@ -134,18 +164,9 @@ async function checkInteractions(page) {
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'hidden' });
     assert(await page.locator('.show-details').evaluate(element => element === document.activeElement));
-    await page.locator('.show-menu').click();
-    const menu = page.locator('#package-menu .menu.open');
-    await page.waitForFunction(() => document.activeElement.id === 'download-package');
-    const box = await menu.boundingBox();
-    assert(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= 390 && box.y + box.height <= 780);
-    const zip = await page.locator('#download-package a').getAttribute('href');
-    assert(zip.endsWith('.zip'));
-    assert.equal(await page.locator('#download-unitypackage a').getAttribute('href'), zip.slice(0, -4) + '.unitypackage');
-    await page.keyboard.press('Escape');
-    await page.locator('.show-menu button[aria-expanded=false]').waitFor();
     await search.fill('');
     assert.equal(await rows.count(), count);
+    await checkDownloads(page, rows, packages);
     return { packages: count, copy: true, preferences: true, downloads: true };
 }
 
@@ -155,9 +176,13 @@ try {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     page.setDefaultTimeout(10000);
+    const script = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/app.js'));
     await page.goto(process.argv[2] ?? 'http://127.0.0.1:8000/');
+    const serialized = (await (await script).text()).split(/\r?\n/u, 1)[0].match(/^const listing = JSON\.parse\((.+)\);$/u);
+    assert(serialized, 'Missing catalog data in app.js');
+    const { packages } = JSON.parse(JSON.parse(serialized[1]));
     console.log(await checkLayout(page));
-    console.log(await checkInteractions(page));
+    console.log(await checkInteractions(page, packages));
     assert.deepEqual(errors, []);
 } finally {
     await browser.close();

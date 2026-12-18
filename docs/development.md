@@ -31,6 +31,7 @@ npm ci --ignore-scripts
 npm ci --prefix tests --ignore-scripts
 python -B -X utf8 -m unittest discover -s tests -v
 python -B tools/build_demo_release.py build --output dist/releases
+mv dist/releases/org.example.layout.general-*.unitypackage dist/
 cp -R examples/website dist/website
 python -B tools/build_demo_release.py config --output dist/source.json --base-url http://127.0.0.1:8000/
 python -B tools/build_listing.py --project dist --local-release dist/releases --output dist/site
