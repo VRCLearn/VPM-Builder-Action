@@ -155,8 +155,9 @@ class IndexTests(unittest.TestCase):
     @patch("tools.vpm_index.download")
     def test_conflicting_versions_and_package_names(self, fetch):
         fetch.return_value = archive()
-        with self.assertRaisesRegex(ValueError, "Conflicting"):
-            make_listing(source(ZIP, ZIP + "?different"))
+        with self.assertRaisesRegex(ValueError, "Conflicting") as conflict:
+            make_listing(source(ZIP, ASSET))
+        self.assertIn(f"{NAME}@1.0.0: {ZIP} and {ASSET}", str(conflict.exception))
         config = source(ZIP)
         config["packages"][0]["name"] = "com.other"
         with self.assertRaisesRegex(ValueError, "Expected com.other"):

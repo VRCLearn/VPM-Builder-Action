@@ -137,7 +137,8 @@ def merge_version(index, manifest):
     name, version = manifest["name"], manifest["version"]
     versions = index["packages"].setdefault(name, {"versions": {}})["versions"]
     if version in versions and versions[version] != manifest:
-        raise ValueError(f"Conflicting manifests for {name}@{version}")
+        raise ValueError(f"Conflicting manifests for {name}@{version}: "
+                         f"{versions[version]['url']} and {manifest['url']}")
     versions[version] = manifest
 
 
