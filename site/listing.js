@@ -188,8 +188,8 @@ function packageRow(record) {
     row.querySelector('.package-type use').setAttribute('href', '#icon-type-' + type.icon);
     const add = row.querySelector('.row-add-vcc');
     add.href = record.vccAddUrl;
-    add.ariaLabel = t('Add to VCC/ALCOMD ({name})', values);
-    add.textContent = t('Add to VCC/ALCOMD');
+    add.ariaLabel = t('Add to ALCOMD ({name})', values);
+    add.textContent = t('Add to ALCOMD');
     const info = row.querySelector('.show-details');
     info.title = t('Package information');
     info.ariaLabel = t('Details for {name}', values);

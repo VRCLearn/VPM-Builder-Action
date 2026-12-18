@@ -11,6 +11,14 @@ async function checkLayout(page) {
             await page.evaluate(([key, value]) => localStorage.setItem(key, value), [key, language]);
             await page.reload();
             await page.waitForSelector('.package-row .show-menu');
+            const total = await page.locator('#add-to-vcc').innerText();
+            assert(total.includes('VCC/ALCOMD'));
+            const single = total.replace('VCC/', '');
+            for (const button of await page.locator('.row-add-vcc').all()) {
+                assert.equal(await button.innerText(), single);
+                const label = await button.getAttribute('aria-label');
+                assert(label.includes(single) && !label.includes('VCC/'));
+            }
             await page.evaluate(async () => { await document.fonts.ready; });
             let reference;
             for (const width of widths) {
