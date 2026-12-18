@@ -116,6 +116,13 @@ class BuildTests(unittest.TestCase):
             self.assertNotIn("source.json", archive.namelist())
             self.assertNotIn("website/banner.png", archive.namelist())
 
+    def test_manual_import_identity(self):
+        with self.assertRaisesRegex(ValueError, "Assets"):
+            build(self.root, self.output, REPOSITORY, unity_root="Assets/../Tool")
+        build(self.root, self.output, REPOSITORY, unity_root="Assets/Alice/Tool", root_guid="c" * 32)
+        with tarfile.open(self.output / f"{STEM}.unitypackage") as archive:
+            self.assertEqual(archive.extractfile("c" * 32 + "/pathname").read(), b"Assets/Alice/Tool")
+
     def test_changelog_exact_section(self):
         for text in (CHANGELOG, CHANGELOG.replace("\n", "\r\n")):
             self.assertEqual(release_notes(text.encode(), VERSION), "### Added\n\n- 日本語 and 繁體中文.")

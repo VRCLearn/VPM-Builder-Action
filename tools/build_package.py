@@ -129,7 +129,13 @@ def generated_meta(package_id, path, *, folder=False):
     return f"fileFormatVersion: 2\nguid: {guid}\n{flags}{importer}:\n  externalObjects: {{}}\n".encode()
 
 
-def unity_records(package_id, files, folders):
+def unity_records(package_id, files, folders, unity_root=None, root_guid=None):
+    if unity_root is None:
+        unity_root = f"Assets/{package_id}"
+    if not re.fullmatch(r"Assets/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*/)*[A-Za-z0-9_-][A-Za-z0-9._-]*", unity_root):
+        raise ValueError("Expected a Unity import directory below Assets/")
+    if root_guid is not None and not re.fullmatch("[0-9a-f]{32}", root_guid):
+        raise ValueError("Expected a lowercase 32-digit Unity folder GUID")
     # Ignore Unity's hidden directories (e.g. Samples~) for manual import only.
     records = {}
     for path in sorted({"", *folders, *files}):
@@ -143,6 +149,8 @@ def unity_records(package_id, files, folders):
         meta = files.get(path + ".meta")
         if not path:
             meta = generated_meta(package_id, "", folder=True)
+            if root_guid:
+                meta = meta.replace(GUID.search(meta)[1], root_guid.encode("ascii"))
         elif meta is None:
             if path not in DOCUMENTS and path != "package.json":
                 raise ValueError(f"Missing {path}.meta. Open the project in Unity and commit the metadata.")
@@ -153,7 +161,7 @@ def unity_records(package_id, files, folders):
         guid = guids[0].decode("ascii")
         if guid in records:
             raise ValueError(f"Duplicate GUID for {path}: {guid}")
-        pathname = f"Assets/{package_id}" + (f"/{path}" if path else "")
+        pathname = unity_root + (f"/{path}" if path else "")
         records[guid] = None
         records[f"{guid}/pathname"] = pathname.encode()
         records[f"{guid}/asset.meta"] = meta
@@ -171,7 +179,7 @@ def checksums(paths):
     return "".join(f"{digest(path)}  {path.name}\n" for path in paths).encode("ascii")
 
 
-def build(root, output, repository, tag=None, package=None, *, check_listing=False):
+def build(root, output, repository, tag=None, package=None, *, check_listing=False, unity_root=None, root_guid=None):
     root = root.resolve()
     directory = package_directory(root, package)
     if not REPOSITORY.fullmatch(repository):
@@ -192,7 +200,7 @@ def build(root, output, repository, tag=None, package=None, *, check_listing=Fal
         manifest.setdefault("licensesUrl", f"{uri}/blob/{version}/LICENSE")
     release_notes(files["CHANGELOG.md"], version)
     files["package.json"] = (json.dumps(manifest, ensure_ascii=False, indent=4) + "\n").encode()
-    records = unity_records(name, files, folders)
+    records = unity_records(name, files, folders, unity_root, root_guid)
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent, prefix=".package-") as work:
         stage = Path(work) / "release"
@@ -221,13 +229,16 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path.cwd())
     parser.add_argument("--package", help="Package directory relative to the repository root")
+    parser.add_argument("--unity-root")
+    parser.add_argument("--root-guid")
     parser.add_argument("--repository", required=True, help="GitHub owner/repository")
     parser.add_argument("--tag", help="Require the manifest version to match a new tag")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--check-listing", action="store_true", help="Verify this ZIP can be indexed by the package site")
     args = parser.parse_args()
     try:
-        result = build(args.root, args.output, args.repository, args.tag, args.package, check_listing=args.check_listing)
+        result = build(args.root, args.output, args.repository, args.tag, args.package, check_listing=args.check_listing,
+                       unity_root=args.unity_root, root_guid=args.root_guid)
     except (OSError, ValueError, BadZipFile, tarfile.TarError) as error:
         parser.exit(1, f"Package build failed: {error}\n")
     print(f"Verified {result['name']} {result['version']} in {args.output}")

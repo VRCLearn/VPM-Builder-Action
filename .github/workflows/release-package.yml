@@ -7,6 +7,12 @@ on:
                 description: Embedded package directory (auto-detect one under Packages by default)
                 type: string
                 default: ''
+            unity-root:
+                description: Manual import directory below Assets
+                type: string
+            root-guid:
+                description: Manual import folder GUID
+                type: string
             refresh-listing:
                 description: Run the caller's build-listing.yml after publishing
                 type: boolean
@@ -42,11 +48,15 @@ jobs:
             - name: Build and verify both package formats
               id: package
               env:
+                  UNITY_ROOT: ${{ inputs.unity-root }}
+                  ROOT_GUID: ${{ inputs.root-guid }}
                   PACKAGE_PATH: ${{ inputs.package }}
                   CHECK_LISTING: ${{ inputs.refresh-listing }}
               run: |
                   set -euo pipefail
                   args=()
+                  if [[ -n "$UNITY_ROOT" ]]; then args+=(--unity-root "$UNITY_ROOT"); fi
+                  if [[ -n "$ROOT_GUID" ]]; then args+=(--root-guid "$ROOT_GUID"); fi
                   if [[ -n "$PACKAGE_PATH" ]]; then args+=(--package "$PACKAGE_PATH"); fi
                   if [[ "$CHECK_LISTING" == true && ( -e project/source.json || -L project/source.json ) ]]; then
                       args+=(--check-listing)
