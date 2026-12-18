@@ -27,7 +27,9 @@ Replace the example in the root of your catalog with your details. Remove unused
 - Give the listing a unique, stable ID, separate from package IDs.
 - Use the full public HTTPS address of your catalog's `index.json`. Preserve the repository name's capitalization.
 - Use GitHub owner/repository pairs for `githubRepos`. To include a second repository, add it to the array, for example `["Alice/MyTool", "Bob/AnotherTool"]`.
-- Each release ZIP needs a root `package.json`. The builder reads the package ID and version from that file. Drafts and unrelated GitHub ZIPs without a root manifest are skipped.
+- A release can include a standalone `package.json` with a `url` pointing to its ZIP in that release. With a GitHub SHA-256 digest, the builder only downloads the manifest. Missing digest? It checks the ZIP and computes its hash. An invalid attached manifest fails the build.
+- Other ZIPs are read directly. Drafts and unrelated GitHub ZIPs without a root manifest are skipped. Package versions come from manifests, independent of Git tag names.
+- To limit a GitHub source to specific IDs, use `"githubRepos": [{"repo": "Alice/MyTool", "packages": ["com.alice.mytool"]}]`. To exclude prerelease versions across all sources and GitHub releases marked as prereleases, set `"stableOnly": true` at the top level. The default includes prereleases.
 
 For packages hosted elsewhere, include a `packages` array alongside or instead of `githubRepos`. The following fragment goes inside the same configuration.
 

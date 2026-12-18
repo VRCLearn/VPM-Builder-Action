@@ -76,7 +76,7 @@ class IndexTests(unittest.TestCase):
         manifest = manifest_from_zip(data, ZIP)
         for conflict in (False, True):
             versions = {"1.0.0": dict(manifest, url=ASSET) if conflict else manifest}
-            fetch.side_effect = [json.dumps({"packages": {NAME: {"versions": versions}}}), data]
+            fetch.side_effect = [data, json.dumps({"packages": {NAME: {"versions": versions}}})]
             config = dict(source(ZIP), vpmRepos=[repo])
             if conflict:
                 with self.assertRaisesRegex(ValueError, "Conflicting"):
@@ -104,6 +104,36 @@ class IndexTests(unittest.TestCase):
             fetch.return_value = raw
             with self.assertRaises(ValueError):
                 make_listing(config)
+
+    @patch("tools.vpm_index.download")
+    def test_release_manifest_with_and_without_digest(self, fetch):
+        standalone = ASSET.rsplit("/", 1)[0] + "/package.json"
+        raw = json.dumps({"name": NAME, "version": "1.0.0", "url": ASSET})
+        asset = {"name": "file.zip", "browser_download_url": ASSET, "state": "uploaded"}
+        release = {"assets": [asset, dict(asset, name="package.json", browser_download_url=standalone)]}
+        config = dict(source(), githubRepos=[{"repo": "example/tools", "packages": [NAME]}], stableOnly=True)
+        for has_digest in (False, True):
+            if has_digest:
+                asset["digest"] = "sha256:" + hashlib.sha256(archive()).hexdigest()
+            fetch.reset_mock()
+            fetch.side_effect = [json.dumps([release]), raw.encode(), archive()]
+            self.assertIn(NAME, make_listing(config)["packages"])
+            self.assertEqual(fetch.call_count, 2 if has_digest else 3)
+        fetch.side_effect = [json.dumps([release]), b"{}"]
+        with self.assertRaisesRegex(ValueError, "Invalid package"):
+            make_listing(config)
+        config["githubRepos"][0]["packages"] = ["com.other"]
+        fetch.side_effect = [json.dumps([release]), raw.encode()]
+        with self.assertRaisesRegex(ValueError, "No VPM"):
+            make_listing(config)
+
+    @patch("tools.vpm_index.download")
+    def test_stable_filter(self, fetch):
+        fetch.side_effect = [archive("2.0.0-beta.1"), archive()]
+        index = make_listing(dict(source(ZIP, ASSET), stableOnly=True))
+        self.assertEqual(list(index["packages"][NAME]["versions"]), ["1.0.0"])
+        with self.assertRaisesRegex(ValueError, "boolean"):
+            make_listing(dict(source(), stableOnly="true"))
 
     def test_zip_integrity_and_metadata(self):
         data = archive()

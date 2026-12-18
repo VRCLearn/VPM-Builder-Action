@@ -49,7 +49,14 @@ def download(url, *, api=False, limit=MAX_ARCHIVE_BYTES):
     return data
 
 
-def release_assets(repository):
+def github_asset_url(asset, repository):
+    link = https_url(asset["browser_download_url"])
+    if not link.lower().startswith(f"https://github.com/{repository.lower()}/releases/download/"):
+        raise ValueError(f"Unexpected asset URL for {repository}")
+    return link
+
+
+def release_assets(repository, stable_only=False):
     if not isinstance(repository, str) or not REPOSITORY.fullmatch(repository):
         raise ValueError("Expected a GitHub owner/repository")
     assets = []
@@ -61,28 +68,41 @@ def release_assets(repository):
         if not isinstance(releases, list):
             raise ValueError(f"Expected a release list for {repository}")
         for release in releases:
-            if release.get("draft"):
+            if release.get("draft") or (stable_only and release.get("prerelease")):
                 continue
             published = True
-            for asset in release["assets"]:
-                if asset.get("state") != "uploaded" or not asset["name"].lower().endswith(".zip"):
+            uploaded = [asset for asset in release["assets"] if asset.get("state") == "uploaded"]
+            archives = {github_asset_url(a, repository): a for a in uploaded if a["name"].lower().endswith(".zip")}
+            for asset in uploaded:
+                if asset["name"] != "package.json":
                     continue
-                link = https_url(asset["browser_download_url"])
-                if not link.lower().startswith(f"https://github.com/{repository.lower()}/releases/download/"):
-                    raise ValueError(f"Unexpected asset URL for {repository}")
-                assets.append((link, asset))
+                url = github_asset_url(asset, repository)
+                raw = download(url, limit=1024 * 1024)
+                check_asset(raw, asset, url)
+                manifest = require_object(json.loads(raw, object_pairs_hook=unique_object), url)
+                validate_identity(manifest, url)
+                link = https_url(manifest.get("url"))
+                if link not in archives:
+                    raise ValueError(f"{url} must point to a ZIP in the same release")
+                archives[link] = dict(archives[link], manifest=manifest)
+            assets.extend(archives.items())
         if len(releases) < 100:
             return assets if published else None
         page += 1
 
 
-def manifest_from_zip(data, url, asset=None):
+def check_asset(data, asset, url):
     digest = hashlib.sha256(data).hexdigest()
     if asset:
         if asset.get("size") is not None and asset["size"] != len(data):
             raise ValueError(f"ZIP size mismatch for {url}")
         if asset.get("digest") and asset["digest"] != "sha256:" + digest:
             raise ValueError(f"ZIP SHA-256 mismatch for {url}")
+    return digest
+
+
+def manifest_from_zip(data, url, asset=None):
+    digest = check_asset(data, asset, url)
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             entries = [entry for entry in archive.infolist() if entry.filename == "package.json"]
@@ -93,6 +113,10 @@ def manifest_from_zip(data, url, asset=None):
             manifest = require_object(json.loads(archive.read(entries[0]), object_pairs_hook=JsonObject), url)
     except (zipfile.BadZipFile, UnicodeError, json.JSONDecodeError) as error:
         raise ValueError(f"Invalid ZIP or package.json at {url}: {error}") from error
+    return finalize_manifest(manifest, url, digest)
+
+
+def finalize_manifest(manifest, url, digest):
     name, version = validate_identity(manifest, url)
     if not validate_localizations(manifest, f"package.json ({name}@{version})", PACKAGE_FIELDS):
         manifest.pop("localizations", None)
@@ -160,7 +184,22 @@ def check_listing_archive(archive, url):
     reserve_package_path(manifest["name"], reserved_site_paths())
 
 
-def archives(source):
+def github_manifest(url, asset):
+    if "manifest" not in asset:
+        return manifest_from_zip(download(url), url, asset)
+    manifest = asset["manifest"]
+    digest = asset.get("digest")
+    if not digest:
+        embedded = manifest_from_zip(download(url), url, asset)
+        if embedded is None or embedded != finalize_manifest(manifest, url, embedded["zipSHA256"]):
+            raise ValueError(f"Standalone manifest differs from {url}")
+        return embedded
+    if not re.fullmatch(r"sha256:[0-9a-fA-F]{64}", digest):
+        raise ValueError(f"Invalid GitHub digest for {url}")
+    return finalize_manifest(manifest, url, digest[7:].lower())
+
+
+def archives(source, stable_only):
     repositories = source.get("githubRepos", [])
     packages = source.get("packages", [])
     if not isinstance(repositories, list) or not isinstance(packages, list):
@@ -168,10 +207,16 @@ def archives(source):
     entries = []
     waiting = bool(repositories) and not packages
     for repository in repositories:
-        assets = release_assets(repository)
+        selected = None
+        if isinstance(repository, dict):
+            selected = repository.get("packages")
+            if not isinstance(selected, list) or not selected or not all(isinstance(k, str) and k for k in selected):
+                raise ValueError("Specify a nonempty packages array for a filtered GitHub repository")
+            repository = repository.get("repo")
+        assets = release_assets(repository, stable_only)
         if assets is not None:
             waiting = False
-            entries.extend((link, asset, None) for link, asset in assets)
+            entries.extend((link, asset, selected) for link, asset in assets)
     for package in packages:
         name = require_object(package, "packages entry").get("name")
         links = package.get("releases")
@@ -204,16 +249,20 @@ def make_listing(source, local_release=None):
     repositories = source.get("vpmRepos", [])
     if not isinstance(repositories, list):
         raise ValueError("vpmRepos must be an array")
-    if repositories and local_release:
-        raise ValueError("Local release preview cannot import remote VPM repositories")
-    for repository in repositories:
-        import_repository(index, repository)
-    entries = archives(source)
-    if entries is None:
-        return index  # Every configured repository is still awaiting its first public release.
-    for url, asset, expected in entries:
+    stable_only = source.get("stableOnly", False)
+    if not isinstance(stable_only, bool):
+        raise ValueError("stableOnly must be a boolean")
+    if local_release and (repositories or source.get("githubRepos")):
+        raise ValueError("Local release preview cannot import remote repositories")
+    entries = archives(source, stable_only)
+    for url, asset, expected in entries or []:
         if not isinstance(url, str):
             raise ValueError("Expected a ZIP URL")
+        if asset is not None:
+            manifest = github_manifest(url, asset)
+            if manifest is not None and (expected is None or manifest["name"] in expected):
+                merge_version(index, manifest)
+            continue
         if local_release:
             parsed = urllib.parse.urlsplit(url)
             if (parsed.scheme, parsed.netloc) != (base.scheme, base.netloc):
@@ -228,13 +277,21 @@ def make_listing(source, local_release=None):
                 raise ValueError(f"ZIP too large at {url}")
         else:
             data = download(url)
-        manifest = manifest_from_zip(data, url, asset)
-        if manifest is None:
-            continue
+        manifest = manifest_from_zip(data, url)
         name, version = manifest["name"], manifest["version"]
         if expected and name != expected:
             raise ValueError(f"Expected {expected}, found {name} in {url}")
         merge_version(index, manifest)
+    for repository in repositories:
+        import_repository(index, repository)
+    if stable_only:
+        for name, package in list(index["packages"].items()):
+            versions = package["versions"]
+            package["versions"] = {v: m for v, m in versions.items() if semver_order(v)[3]}
+            if not package["versions"]:
+                del index["packages"][name]
+    if entries is None and not repositories:
+        return index
     if not index["packages"]:
         raise ValueError("No VPM package release was found.")
     return index
