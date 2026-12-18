@@ -24,6 +24,17 @@ def index_for(versions):
 
 
 class BuildVpmSiteTests(unittest.TestCase):
+    def test_sdk_packages_have_their_own_project_types(self):
+        index = index_for({})
+        index["packages"] = {
+            "com.vrchat." + sdk: {"versions": {"1.0.0": {}}}
+            for sdk in ("base", "avatars", "worlds")
+        }
+        result = project_index(index, {})
+        self.assertEqual({p["id"]: p["type"] for p in result["packages"]}, {
+            "com.vrchat.base": "any", "com.vrchat.avatars": "avatars", "com.vrchat.worlds": "worlds",
+        })
+
     def test_stable_beats_prerelease_of_the_same_version_and_keeps_vpm_metadata(self):
         index = index_for({
             "1.10.0-alpha.2": {"displayName": "Preview"},

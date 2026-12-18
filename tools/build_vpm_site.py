@@ -163,9 +163,9 @@ def project_package(package_id, package):
     }
     keywords = manifest.get("keywords")
     package_type = "any"
-    if "com.vrchat.avatars" in dependencies:
+    if package_id == "com.vrchat.avatars" or "com.vrchat.avatars" in dependencies:
         package_type = "avatars"
-    elif "com.vrchat.worlds" in dependencies:
+    elif package_id == "com.vrchat.worlds" or "com.vrchat.worlds" in dependencies:
         package_type = "worlds"
 
     result = {
