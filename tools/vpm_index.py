@@ -1,10 +1,16 @@
 """Build a VPM repository from public ZIP assets and VPM indexes."""
 
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
+from email.utils import parsedate_to_datetime
 import hashlib
 import io
 import json
 import os
 import re
+from threading import Lock
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
@@ -56,7 +62,88 @@ def github_asset_url(asset, repository):
     return link
 
 
-def release_assets(repository, stable_only=False):
+def retry_delay(error, attempt):
+    headers = error.headers or {}
+    wait = headers.get("Retry-After")
+    exhausted = headers.get("X-RateLimit-Remaining") == "0"
+    if error.code != 429 and not (error.code == 403 and (wait or exhausted)):
+        return None
+    if wait:
+        if wait.isdecimal():
+            return int(wait)
+        try:
+            return max(0, parsedate_to_datetime(wait).timestamp() - time.time())
+        except (TypeError, ValueError, OverflowError):
+            pass
+    reset = headers.get("X-RateLimit-Reset", "")
+    if exhausted and reset.isdecimal():
+        return max(0, int(reset) - time.time())
+    return 60 * 2 ** attempt
+
+
+class Downloads:
+    """Share one rate-limit deadline between this build's two download workers."""
+
+    def __init__(self):
+        self.lock = Lock()
+        self.resume_at = 0
+
+    def get(self, url, **options):
+        for attempt in range(3):
+            while True:
+                with self.lock:
+                    remaining = self.resume_at - time.monotonic()
+                if remaining <= 0:
+                    break
+                time.sleep(remaining)
+            try:
+                return download(url, **options)
+            except urllib.error.HTTPError as error:
+                delay = retry_delay(error, attempt)
+                error.close()
+                if delay is None or attempt == 2:
+                    raise
+                if delay > 300:
+                    raise ValueError(f"Rate limited by {urllib.parse.urlsplit(url).hostname}. "
+                                     f"Retry after {delay:.0f} seconds.") from error
+                with self.lock:
+                    self.resume_at = max(self.resume_at, time.monotonic() + delay)
+
+
+def ordered_map(function, items):
+    """Bound in-flight work even on Python 3.11, where Executor.map submits every item."""
+    if len(items) < 2:
+        yield from map(function, items)
+        return
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        pending = deque()
+        for item in items:
+            if len(pending) == 2:
+                yield pending.popleft().result()
+            pending.append(pool.submit(function, item))
+        for future in pending:
+            yield future.result()
+
+
+def release_archives(release, repository, downloads):
+    uploaded = [asset for asset in release["assets"] if asset.get("state") == "uploaded"]
+    archives = {github_asset_url(a, repository): a for a in uploaded if a["name"].lower().endswith(".zip")}
+    for asset in uploaded:
+        if asset["name"] != "package.json":
+            continue
+        url = github_asset_url(asset, repository)
+        raw = downloads.get(url, limit=1024 * 1024)
+        check_asset(raw, asset, url)
+        manifest = require_object(json.loads(raw, object_pairs_hook=unique_object), url)
+        validate_identity(manifest, url)
+        link = https_url(manifest.get("url"))
+        if link not in archives:
+            raise ValueError(f"{url} must point to a ZIP in the same release")
+        archives[link] = dict(archives[link], manifest=manifest)
+    return archives.items()
+
+
+def release_assets(repository, stable_only, downloads):
     if not isinstance(repository, str) or not REPOSITORY.fullmatch(repository):
         raise ValueError("Expected a GitHub owner/repository")
     assets = []
@@ -64,28 +151,15 @@ def release_assets(repository, stable_only=False):
     page = 1
     while True:
         url = f"https://api.github.com/repos/{repository}/releases?per_page=100&page={page}"
-        releases = json.loads(download(url, api=True, limit=16 * 1024 * 1024))
+        releases = json.loads(downloads.get(url, api=True, limit=16 * 1024 * 1024))
         if not isinstance(releases, list):
             raise ValueError(f"Expected a release list for {repository}")
-        for release in releases:
-            if release.get("draft") or (stable_only and release.get("prerelease")):
-                continue
+        selected = [release for release in releases
+                    if not release.get("draft") and not (stable_only and release.get("prerelease"))]
+        if selected:
             published = True
-            uploaded = [asset for asset in release["assets"] if asset.get("state") == "uploaded"]
-            archives = {github_asset_url(a, repository): a for a in uploaded if a["name"].lower().endswith(".zip")}
-            for asset in uploaded:
-                if asset["name"] != "package.json":
-                    continue
-                url = github_asset_url(asset, repository)
-                raw = download(url, limit=1024 * 1024)
-                check_asset(raw, asset, url)
-                manifest = require_object(json.loads(raw, object_pairs_hook=unique_object), url)
-                validate_identity(manifest, url)
-                link = https_url(manifest.get("url"))
-                if link not in archives:
-                    raise ValueError(f"{url} must point to a ZIP in the same release")
-                archives[link] = dict(archives[link], manifest=manifest)
-            assets.extend(archives.items())
+            for group in ordered_map(lambda r: release_archives(r, repository, downloads), selected):
+                assets.extend(group)
         if len(releases) < 100:
             return assets if published else None
         page += 1
@@ -149,14 +223,14 @@ def unique_object(pairs):
     return obj
 
 
-def import_repository(index, repository):
+def import_repository(index, repository, downloads):
     url = https_url(require_object(repository, "vpmRepos entry").get("url"))
     selected = repository.get("packages")
     if not isinstance(selected, list) or not selected or not all(isinstance(k, str) and k for k in selected):
         raise ValueError("Each vpmRepos entry requires a nonempty packages array of package IDs")
     if url == index["url"]:
         raise ValueError("A catalog cannot import itself")
-    data = json.loads(download(url, limit=16 * 1024 * 1024), object_pairs_hook=unique_object)
+    data = json.loads(downloads.get(url, limit=16 * 1024 * 1024), object_pairs_hook=unique_object)
     packages = require_object(require_object(data, url).get("packages"), f"{url}.packages")
     for name in dict.fromkeys(selected):
         package = require_object(packages.get(name), f"{url} package {name}")
@@ -185,13 +259,13 @@ def check_listing_archive(archive, url):
     reserve_package_path(manifest["name"], reserved_site_paths())
 
 
-def github_manifest(url, asset):
+def github_manifest(url, asset, downloads):
     if "manifest" not in asset:
-        return manifest_from_zip(download(url), url, asset)
+        return manifest_from_zip(downloads.get(url), url, asset)
     manifest = asset["manifest"]
     digest = asset.get("digest")
     if not digest:
-        embedded = manifest_from_zip(download(url), url, asset)
+        embedded = manifest_from_zip(downloads.get(url), url, asset)
         if embedded is None or embedded != finalize_manifest(manifest, url, embedded["zipSHA256"]):
             raise ValueError(f"Standalone manifest differs from {url}")
         return embedded
@@ -200,7 +274,7 @@ def github_manifest(url, asset):
     return finalize_manifest(manifest, url, digest[7:].lower())
 
 
-def archives(source, stable_only):
+def archives(source, stable_only, downloads):
     repositories = source.get("githubRepos", [])
     packages = source.get("packages", [])
     if not isinstance(repositories, list) or not isinstance(packages, list):
@@ -214,7 +288,7 @@ def archives(source, stable_only):
             if not isinstance(selected, list) or not selected or not all(isinstance(k, str) and k for k in selected):
                 raise ValueError("Specify a nonempty packages array for a filtered GitHub repository")
             repository = repository.get("repo")
-        assets = release_assets(repository, stable_only)
+        assets = release_assets(repository, stable_only, downloads)
         if assets is not None:
             waiting = False
             entries.extend((link, asset, selected) for link, asset in assets)
@@ -261,15 +335,18 @@ def make_listing(source, local_release=None):
         raise ValueError("stableOnly must be a boolean")
     if local_release and (repositories or source.get("githubRepos")):
         raise ValueError("Local release preview cannot import remote repositories")
-    entries = archives(source, stable_only)
-    for url, asset, expected in entries or []:
+    downloads = Downloads()
+    entries = archives(source, stable_only, downloads)
+
+    def read_entry(entry):
+        url, asset, expected = entry
         if not isinstance(url, str):
             raise ValueError("Expected a ZIP URL")
         if asset is not None:
-            manifest = github_manifest(url, asset)
+            manifest = github_manifest(url, asset, downloads)
             if manifest is not None and (expected is None or manifest["name"] in expected):
-                merge_version(index, manifest)
-            continue
+                return manifest
+            return None
         if local_release:
             parsed = urllib.parse.urlsplit(url)
             if (parsed.scheme, parsed.netloc) != (base.scheme, base.netloc):
@@ -283,14 +360,19 @@ def make_listing(source, local_release=None):
             if len(data) > MAX_ARCHIVE_BYTES:
                 raise ValueError(f"ZIP too large at {url}")
         else:
-            data = download(url)
+            data = downloads.get(url)
         manifest = manifest_from_zip(data, url)
-        name, version = manifest["name"], manifest["version"]
+        name = manifest["name"]
         if expected and name != expected:
             raise ValueError(f"Expected {expected}, found {name} in {url}")
-        merge_version(index, manifest)
+        return manifest
+
+    process = map if local_release else ordered_map
+    for manifest in process(read_entry, entries or []):
+        if manifest is not None:
+            merge_version(index, manifest)
     for repository in repositories:
-        import_repository(index, repository)
+        import_repository(index, repository, downloads)
     if stable_only:
         for name, package in list(index["packages"].items()):
             versions = package["versions"]

@@ -4,11 +4,13 @@ import json
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Event, get_ident
 import unittest
+from urllib.error import HTTPError
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from tools.vpm_index import download, make_listing, manifest_from_zip
+from tools.vpm_index import Downloads, download, make_listing, manifest_from_zip, retry_delay
 
 
 NAME = "com.example.tools"
@@ -39,7 +41,8 @@ class IndexTests(unittest.TestCase):
         asset = {"name": "file.zip", "browser_download_url": ASSET, "state": "uploaded",
                  "size": len(preview), "digest": "sha256:" + hashlib.sha256(preview).hexdigest()}
         release = {"assets": [asset, {"state": "uploaded", "name": "file.unitypackage"}], "prerelease": True}
-        fetch.side_effect = [json.dumps([{"draft": True}] * 100), json.dumps([release]), preview, stable]
+        pages = iter([json.dumps([{"draft": True}] * 100), json.dumps([release])])
+        fetch.side_effect = lambda url, **kw: next(pages) if kw.get("api") else {ASSET: preview, ZIP: stable}[url]
         config = source(ZIP)
         config["author"]["url"] = "https://example.org"
         config["infoLink"] = {"text": "Tools", "url": "https://example.org/tools"}
@@ -133,11 +136,69 @@ class IndexTests(unittest.TestCase):
 
     @patch("tools.vpm_index.download")
     def test_stable_filter(self, fetch):
-        fetch.side_effect = [archive("2.0.0-beta.1"), archive()]
+        payloads = {ZIP: archive("2.0.0-beta.1"), ASSET: archive()}
+        fetch.side_effect = lambda url: payloads[url]
         index = make_listing(dict(source(ZIP, ASSET), stableOnly=True))
         self.assertEqual(list(index["packages"][NAME]["versions"]), ["1.0.0"])
         with self.assertRaisesRegex(ValueError, "boolean"):
             make_listing(dict(source(), stableOnly="true"))
+
+    @patch("tools.vpm_index.download")
+    def test_two_downloads_overlap_and_merge_in_input_order(self, fetch):
+        links = [ZIP + str(i) for i in range(4)]
+        second = Event()
+        workers = set()
+
+        def respond(url):
+            workers.add(get_ident())
+            i = links.index(url)
+            if i == 0:
+                self.assertTrue(second.wait(5))
+            elif i == 1:
+                second.set()
+            return archive(f"1.0.{i}")
+
+        fetch.side_effect = respond
+        versions = make_listing(source(*links))["packages"][NAME]["versions"]
+        self.assertEqual(len(workers), 2)
+        self.assertEqual([m["url"] for m in versions.values()], links)
+
+    @patch("tools.vpm_index.download")
+    def test_rate_limit_pauses_other_downloads_and_retries(self, fetch):
+        downloads = Downloads()
+        clock = [100]
+        calls = []
+
+        def wait(seconds):
+            # Simulate another worker arriving one second into the shared pause.
+            calls.append(seconds)
+            if len(calls) == 1:
+                clock[0] += 1
+                self.assertEqual(downloads.get(ASSET), b"other")
+            else:
+                clock[0] += seconds
+
+        fetch.side_effect = [HTTPError(ZIP, 429, "limited", {"Retry-After": "3"}, BytesIO()), b"other", b"ok"]
+        with patch("tools.vpm_index.time.monotonic", side_effect=lambda: clock[0]), \
+                patch("tools.vpm_index.time.sleep", side_effect=wait):
+            self.assertEqual(downloads.get(ZIP), b"ok")
+        self.assertEqual(calls, [3, 2])
+
+    @patch("tools.vpm_index.download")
+    def test_retry_policy_respects_reset_and_caps_attempts(self, fetch):
+        error = HTTPError(ZIP, 403, "limited", {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "123"}, BytesIO())
+        self.addCleanup(error.close)
+        with patch("tools.vpm_index.time.time", return_value=100):
+            self.assertEqual(retry_delay(error, 0), 23)
+        fetch.side_effect = HTTPError(ZIP, 403, "forbidden", {}, BytesIO())
+        with self.assertRaises(HTTPError):
+            Downloads().get(ZIP)
+        self.assertEqual(fetch.call_count, 1)
+        fetch.reset_mock()
+        fetch.side_effect = HTTPError(ZIP, 429, "limited", {"Retry-After": "0"}, BytesIO())
+        with self.assertRaises(HTTPError):
+            Downloads().get(ZIP)
+        self.assertEqual(fetch.call_count, 3)
 
     def test_zip_integrity_and_metadata(self):
         data = archive()
