@@ -95,10 +95,10 @@ class BuildTests(unittest.TestCase):
         with tarfile.open(manual, "r:gz") as archive:
             paths = {archive.extractfile(item).read().decode(): item.name.split("/")[0]
                      for item in archive if item.name.endswith("/pathname")}
-            self.assertEqual(paths[f"Assets/{PACKAGE}/Editor/Tool.cs"], SCRIPT_GUID)
+            self.assertEqual(paths["Assets/Alice/My Tool/Editor/Tool.cs"], SCRIPT_GUID)
             self.assertFalse(any("Samples~" in path for path in paths))
-            self.assertIn(f"Assets/{PACKAGE}/LICENSE", paths)
-            guid = paths[f"Assets/{PACKAGE}/package.json"]
+            self.assertIn("Assets/Alice/My Tool/LICENSE", paths)
+            guid = paths["Assets/Alice/My Tool/package.json"]
             self.assertEqual(archive.extractfile(f"{guid}/asset").read(), manifest)
 
     def test_explicit_root_package_excludes_website_and_project_files(self):
@@ -125,12 +125,30 @@ class BuildTests(unittest.TestCase):
         with ZipFile(self.output / f"{STEM}.zip") as archive:
             self.assertEqual(archive.read("NOTICE.md.meta"), meta)
 
+    def test_import_names_are_individual_folder_names(self):
+        path = self.folder / "package.json"
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        for field, key in ((manifest["author"], "name"), (manifest, "displayName")):
+            original = field[key]
+            for invalid in ("../Other", "A/B", "A\\B", "A:Tool", "CON", "Tool.", "Tool ", ".hidden", "A\nB"):
+                with self.subTest(key=key, value=invalid), self.assertRaisesRegex(ValueError, "Assets"):
+                    field[key] = invalid
+                    path.write_text(json.dumps(manifest), encoding="utf-8")
+                    build(self.root, self.output, REPOSITORY)
+            field[key] = original
+        manifest["author"]["name"] = "测试 Team"
+        path.write_text(json.dumps(manifest), encoding="utf-8")
+        build(self.root, self.output, REPOSITORY)
+        with tarfile.open(self.output / f"{STEM}.unitypackage") as archive:
+            paths = [archive.extractfile(item).read().decode() for item in archive if item.name.endswith("/pathname")]
+            self.assertIn("Assets/测试 Team/My Tool/package.json", paths)
+
     def test_manual_import_identity(self):
         with self.assertRaisesRegex(ValueError, "Assets"):
             build(self.root, self.output, REPOSITORY, unity_root="Assets/../Tool")
-        build(self.root, self.output, REPOSITORY, unity_root="Assets/Alice/Tool", root_guid="c" * 32)
+        build(self.root, self.output, REPOSITORY, unity_root="Assets/Alice/Custom Tool", root_guid="c" * 32)
         with tarfile.open(self.output / f"{STEM}.unitypackage") as archive:
-            self.assertEqual(archive.extractfile("c" * 32 + "/pathname").read(), b"Assets/Alice/Tool")
+            self.assertEqual(archive.extractfile("c" * 32 + "/pathname").read(), b"Assets/Alice/Custom Tool")
 
     def test_changelog_exact_section(self):
         for text in (CHANGELOG, CHANGELOG.replace("\n", "\r\n")):

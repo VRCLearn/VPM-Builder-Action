@@ -135,11 +135,22 @@ def generated_meta(package_id, path, *, folder=False):
     return f"fileFormatVersion: 2\nguid: {guid}\n{flags}{importer}:\n  externalObjects: {{}}\n".encode()
 
 
-def unity_records(package_id, files, folders, unity_root=None, root_guid=None):
+def import_directory(manifest, unity_root):
     if unity_root is None:
-        unity_root = f"Assets/{package_id}"
-    if not re.fullmatch(r"Assets/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*/)*[A-Za-z0-9_-][A-Za-z0-9._-]*", unity_root):
-        raise ValueError("Expected a Unity import directory below Assets/")
+        parts = [manifest["author"]["name"], manifest["displayName"]]
+    else:
+        prefix, *parts = unity_root.split("/")
+        if prefix != "Assets" or not parts:
+            raise ValueError("Expected a Unity import directory below Assets/")
+    for part in parts:
+        if (not part or part != part.strip() or part.startswith(".") or part.endswith((".", "~"))
+                or not part.isprintable() or re.search(r'[<>:"/\\|?*]', part)
+                or re.fullmatch(r"(?i:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])", part.split(".")[0])):
+            raise ValueError(f"Invalid folder below Assets/: {part!r}")
+    return "/".join(["Assets", *parts])
+
+
+def unity_records(package_id, files, folders, unity_root, root_guid=None):
     if root_guid is not None and not re.fullmatch("[0-9a-f]{32}", root_guid):
         raise ValueError("Expected a lowercase 32-digit Unity folder GUID")
     # Ignore Unity's hidden directories (e.g. Samples~) for manual import only.
@@ -211,7 +222,7 @@ def build(root, output, repository, tag=None, package=None, *, check_listing=Fal
         manifest.setdefault("licensesUrl", f"{uri}/blob/{version}/LICENSE")
     release_notes(files["CHANGELOG.md"], version)
     files["package.json"] = (json.dumps(manifest, ensure_ascii=False, indent=4) + "\n").encode()
-    records = unity_records(name, files, folders, unity_root, root_guid)
+    records = unity_records(name, files, folders, import_directory(manifest, unity_root), root_guid)
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent, prefix=".package-") as work:
         stage = Path(work) / "release"

@@ -23,7 +23,7 @@ Manual dispatch builds and verifies a downloadable artifact. Only a push creatin
 | Input | Default | Purpose |
 | --- | --- | --- |
 | `package` | Auto-detect | Path such as `Packages/com.alice.mytool`. Prefer an embedded package. Explicitly use `.` for a root package and write output outside the checkout. Keep unrelated files out of the package root. The builder excludes site configuration, website assets and Unity project directories. |
-| `unity-root` | `Assets/<package-id>` | Manual UnityPackage destination, for example `Assets/Alice/Tool`. |
+| `unity-root` | `Assets/<author.name>/<displayName>` | Manual UnityPackage destination, for example `Assets/Alice/Tool`. |
 | `root-guid` | Generated | Unity folder GUID for the manual import destination. |
 | `refresh-listing` | `false` | Check the ZIP against the site’s indexing rules when the tagged checkout includes `source.json`, then dispatch the caller’s `build-listing.yml` from the default branch after the verified release. |
 

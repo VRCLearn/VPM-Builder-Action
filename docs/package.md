@@ -7,7 +7,7 @@ Use [Template-VPM-Package](https://github.com/VRCLearn/Template-VPM-Package) for
 1. Select **Use this template → Create a new repository**. Clone your new repository and add its root to Unity Hub. The sample targets Unity 2022.3.22f1.
 2. In Unity, open **Tools → VRCLearn → Package Example** to confirm the sample compiled. Close Unity before changing the package identity.
 3. For a project such as `Alice/MyTool`, rename `Packages/com.vrclearn.example` to `Packages/com.alice.mytool`. Set `name` in that folder's `package.json` to `com.alice.mytool`. Choose a unique lowercase reverse-domain ID and keep it stable across releases.
-4. Replace the example display name, version, description, author, email, URL, keywords and license with your own. Set `vpmDependencies` for any required VPM packages. The builder derives the ZIP URL and checksum. Leave `zipSHA256` out of the package manifest.
+4. Replace the example display name, version, description, author, email, URL, keywords and license with your own. Set `vpmDependencies` for any required VPM packages. The builder derives the ZIP URL and checksum. Leave `zipSHA256` out of the package manifest. Manual imports use `Assets/<author.name>/<displayName>`. Each name must be a single valid folder name. Spaces inside names are preserved.
 5. Replace the sample editor assembly and script with your own assets, assembly name and namespace. New projects should use fresh Unity asset GUIDs to avoid colliding with other copies of the template. Create your new assets in Unity and commit their generated `.meta` files. Preserve existing GUIDs if bringing an existing package.
 6. Reopen the project and commit your work, including the updated package lock. Update the README links and the license files that accompany your package. Replace the sample changelog entry with your actual release notes.
 
@@ -26,7 +26,7 @@ With a root `source.json`, the template also checks that the website can index t
 | File | Purpose |
 | --- | --- |
 | `com.alice.mytool-1.0.0.zip` | The VPM archive, with `package.json` at its root |
-| `com.alice.mytool-1.0.0.unitypackage` | Manual import under `Assets/com.alice.mytool/` |
+| `com.alice.mytool-1.0.0.unitypackage` | Manual import under `Assets/Alice/My Tool/` for author Alice and display name My Tool |
 | `package.json` | Exactly the manifest inside the ZIP |
 | `SHA256SUMS.txt` | SHA-256 digests for the other three files |
 
