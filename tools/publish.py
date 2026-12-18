@@ -1,16 +1,22 @@
 """Publish an already verified GitHub Actions artifact for a new stable tag."""
 
+import argparse
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
+import tarfile
 import time
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
 
 if __package__:
+    from .archives import verify_unitypackage
+    from .vpm_index import check_listing_archive
     from .build_package import CHECKSUMS, PACKAGE_ID, REPOSITORY, STABLE, checksums, digest, release_notes, unique_keys
 else:
+    from archives import verify_unitypackage
+    from vpm_index import check_listing_archive
     from build_package import CHECKSUMS, PACKAGE_ID, REPOSITORY, STABLE, checksums, digest, release_notes, unique_keys
 
 
@@ -54,27 +60,41 @@ def missing_assets(release, version, inventory):
     return sorted(remaining)
 
 
-def load_assets(directory, repository, version, expected_checksums):
+def load_assets(directory, repository, version, expected_checksums, *, revision=None, check_listing=False):
     if not REPOSITORY.fullmatch(repository) or not STABLE.fullmatch(version):
         raise ValueError("Invalid repository or stable tag")
     files = {path.name: path for path in directory.iterdir()}
     if any(not f.is_file() or f.is_symlink() for f in files.values()) or len(files) != 4:
         raise ValueError("Expected exactly four regular release assets")
+    if CHECKSUMS not in files or "package.json" not in files:
+        raise ValueError("Missing SHA256SUMS.txt or package.json")
     if digest(files[CHECKSUMS]) != expected_checksums:
         raise ValueError("Checksums differ from the build job")
     raw = files["package.json"].read_bytes()
     manifest = json.loads(raw, object_pairs_hook=unique_keys)
-    name = manifest["name"]
-    if not PACKAGE_ID.fullmatch(name) or manifest["version"] != version:
+    name = manifest.get("name") if isinstance(manifest, dict) else None
+    if not isinstance(name, str) or not PACKAGE_ID.fullmatch(name) or manifest["version"] != version:
         raise ValueError("Manifest name or version does not match the release")
+    if revision is not None and manifest.get("sourceRevision", revision) != revision:
+        raise ValueError("Manifest sourceRevision differs from the workflow commit")
     stem = f"{name}-{version}"
+    if set(files) != {CHECKSUMS, "package.json", stem + ".zip", stem + ".unitypackage"}:
+        raise ValueError("Unexpected release asset names")
     archive = files[stem + ".zip"]
     expected = checksums([archive, files[stem + ".unitypackage"], files["package.json"]])
     if files[CHECKSUMS].read_bytes() != expected:
         raise ValueError("Downloaded assets differ from the verified build")
     if manifest["url"] != f"https://github.com/{repository}/releases/download/{version}/{stem}.zip":
         raise ValueError("Manifest points to a different release")
+    verify_unitypackage(files[stem + ".unitypackage"])
+    if check_listing:
+        check_listing_archive(archive, manifest["url"])
     with ZipFile(archive) as package:
+        names = package.namelist()
+        if len(set(names)) != len(names) or not {"package.json", "CHANGELOG.md"} <= set(names):
+            raise ValueError("Expected unique ZIP entries with package.json and CHANGELOG.md at the root")
+        if package.testzip() is not None:
+            raise ValueError("Corrupt ZIP entry")
         if package.read("package.json") != raw:
             raise ValueError("Standalone manifest differs from the ZIP")
         notes = release_notes(package.read("CHANGELOG.md"), version)
@@ -83,7 +103,7 @@ def load_assets(directory, repository, version, expected_checksums):
 
 
 def publish(directory, repository, version, revision, expected_checksums):
-    name, notes, inventory = load_assets(directory, repository, version, expected_checksums)
+    name, notes, inventory = load_assets(directory, repository, version, expected_checksums, revision=revision)
     commit = tag_commit(repository, version, revision)
     marker = f"<!-- vpm-package-release: {repository}@{commit} -->"
     release = find_release(repository, version)
@@ -118,12 +138,34 @@ def publish(directory, repository, version, revision, expected_checksums):
     return release["html_url"]
 
 
+def validate_artifact(directory, repository, revision, tag=None, check_listing=False):
+    manifest = json.loads((directory / "package.json").read_bytes(), object_pairs_hook=unique_keys)
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("version"), str):
+        raise ValueError("Expected a package.json object with a version string")
+    version = manifest["version"]
+    if tag is not None and tag != version:
+        raise ValueError("Package version must match the new tag")
+    checksum = digest(directory / CHECKSUMS)
+    load_assets(directory, repository, version, checksum, revision=revision, check_listing=check_listing)
+    return checksum
+
+
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--verify-only", action="store_true", help="Validate a supplied artifact without GitHub writes")
+    parser.add_argument("--check-listing", action="store_true")
+    args = parser.parse_args()
     env = os.environ
-    if env["GITHUB_EVENT_NAME"] != "push" or env["GITHUB_REF_TYPE"] != "tag":
-        sys.exit("Only a tag push can publish a release")
+    directory = Path("release-assets")
     try:
-        print(publish(Path("release-assets"), env["GITHUB_REPOSITORY"], env["GITHUB_REF_NAME"],
-                      env["BUILD_COMMIT"], env["CHECKSUM_DIGEST"]))
-    except (KeyError, OSError, ValueError, subprocess.CalledProcessError) as error:
+        tag_push = env["GITHUB_EVENT_NAME"] == "push" and env["GITHUB_REF_TYPE"] == "tag"
+        if args.verify_only:
+            print(validate_artifact(directory, env["GITHUB_REPOSITORY"], env["BUILD_COMMIT"],
+                                    env["GITHUB_REF_NAME"] if tag_push else None, args.check_listing))
+        elif tag_push:
+            print(publish(directory, env["GITHUB_REPOSITORY"], env["GITHUB_REF_NAME"],
+                          env["BUILD_COMMIT"], env["CHECKSUM_DIGEST"]))
+        else:
+            sys.exit("Only a tag push can publish a release")
+    except (KeyError, OSError, ValueError, EOFError, BadZipFile, tarfile.TarError, subprocess.CalledProcessError) as error:
         sys.exit(f"Release validation or upload failed: {error}")

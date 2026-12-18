@@ -1,12 +1,15 @@
 """Exercise GitHub publishing decisions without credentials or network access."""
 
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile
 
 from tools import publish
-from tools.build_package import build, digest
+from tools.archives import write_unitypackage
+from tools.build_package import build, checksums, digest
 from test_build_package import create_package, PACKAGE, REPOSITORY, VERSION
 
 
@@ -38,6 +41,60 @@ class ReleaseTests(unittest.TestCase):
 
     def run_publish(self):
         return publish.publish(self.destination, REPOSITORY, VERSION, self.revision, self.checksum)
+
+    def verify_external(self, tag=None):
+        return publish.validate_artifact(self.destination, REPOSITORY, self.revision, tag, check_listing=True)
+
+    def refresh_checksums(self):
+        files = [next(self.destination.glob(pattern)) for pattern in ("*.zip", "*.unitypackage", "package.json")]
+        (self.destination / "SHA256SUMS.txt").write_bytes(checksums(files))
+
+    def test_external_artifact_can_be_verified_without_publishing(self):
+        self.assertEqual(self.verify_external(), self.checksum)
+        self.assertEqual(self.verify_external(VERSION), self.checksum)
+        self.gh.assert_not_called()
+        self.api.assert_not_called()
+
+    def test_external_artifact_must_match_tag_and_revision(self):
+        with self.assertRaisesRegex(ValueError, "match the new tag"):
+            self.verify_external("99.0.0")
+        path = self.destination / "package.json"
+        data = json.loads(path.read_bytes())
+        data["sourceRevision"] = "b" * 40
+        path.write_bytes(json.dumps(data).encode())
+        self.refresh_checksums()
+        with self.assertRaisesRegex(ValueError, "sourceRevision"):
+            self.verify_external()
+
+    def test_external_artifact_rejects_replaced_assets_before_release(self):
+        self.checksum = self.verify_external()
+        path = next(self.destination.glob("*.unitypackage"))
+        path.write_bytes(b"replacement")
+        with self.assertRaisesRegex(ValueError, "differ from the verified build"):
+            self.verify_external()
+        self.refresh_checksums()
+        with self.assertRaisesRegex(ValueError, "Checksums differ"):
+            self.run_publish()
+        self.api.assert_not_called()
+        self.gh.assert_not_called()
+
+    def test_external_unitypackage_needs_complete_records_even_if_checksum_matches(self):
+        path = next(self.destination.glob("*.unitypackage"))
+        incomplete = self.destination.parent / "incomplete.unitypackage"
+        write_unitypackage(incomplete, {"a" * 32 + "/pathname": b"Assets/Example"})
+        path.write_bytes(incomplete.read_bytes())
+        self.refresh_checksums()
+        with self.assertRaisesRegex(ValueError, "asset.meta"):
+            self.verify_external()
+
+    def test_external_zip_checks_payload_crc_even_if_checksum_matches(self):
+        path = next(self.destination.glob("*.zip"))
+        with ZipFile(path, "a") as archive:
+            archive.writestr("test.txt", b"known payload")
+        path.write_bytes(path.read_bytes().replace(b"known payload", b"wrong payload"))
+        self.refresh_checksums()
+        with self.assertRaisesRegex(ValueError, "Corrupt ZIP entry"):
+            self.verify_external()
 
     def test_tag_must_resolve_to_the_build_commit_before_creating_any_release(self):
         self.api.return_value = {"object": {"type": "commit", "sha": "b" * 40}}

@@ -22,10 +22,35 @@ Manual dispatch builds and verifies a downloadable artifact. Only a push creatin
 
 | Input | Default | Purpose |
 | --- | --- | --- |
+| `artifact-name` | Omitted | Validate an existing artifact from this run and skip building. Omit `package`, `unity-root` and `root-guid` when using this input. |
 | `package` | Auto-detect | Path such as `Packages/com.alice.mytool`. Prefer an embedded package. Explicitly use `.` for a root package and write output outside the checkout. Keep unrelated files out of the package root. The builder excludes site configuration, website assets and Unity project directories. |
 | `unity-root` | `Assets/<author.name>/<displayName>` | Manual UnityPackage destination, for example `Assets/Alice/Tool`. |
 | `root-guid` | Generated | Unity folder GUID for the manual import destination. |
 | `refresh-listing` | `false` | Check the ZIP against the site’s indexing rules when the tagged checkout includes `source.json`, then dispatch the caller’s `build-listing.yml` from the default branch after the verified release. |
+
+### Publish a custom build
+
+Upload the finished files as one artifact in an earlier job of the same workflow run. For example, use `actions/upload-artifact` with `name: custom-release` and `path: release-assets/` in a job called `build`. Then add this job, replacing the placeholder with a reviewed commit SHA.
+
+```yaml
+    release:
+        needs: build
+        permissions:
+            contents: write
+        uses: VRCLearn/VPM-Builder-Action/.github/workflows/release-package.yml@<full-commit-sha>
+        with:
+            artifact-name: custom-release
+```
+
+Put exactly four files at the artifact root. Set `name` and `version` from the manifest and generate the fourth file from that directory with the following command.
+
+```sh
+sha256sum "$name-$version.zip" "$name-$version.unitypackage" package.json > SHA256SUMS.txt
+```
+
+- The ZIP must contain a byte-identical `package.json` and a `CHANGELOG.md` entry for the stable version at its root. Set the manifest URL to `https://github.com/OWNER/REPO/releases/download/VERSION/NAME-VERSION.zip`. If present, `sourceRevision` must match the checked-out commit.
+- The UnityPackage must use the `archtemp.tar` gzip filename and contain GUID records with `pathname` and `asset.meta`. The custom build is responsible for the imported content.
+- Manual dispatch only validates the artifact. On creation of a matching stable tag, the publish job downloads the files again and checks them against the digest from validation before contacting GitHub Releases.
 
 ## Updating
 
