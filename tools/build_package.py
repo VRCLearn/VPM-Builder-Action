@@ -173,8 +173,12 @@ def unity_records(package_id, files, folders, unity_root, root_guid=None):
                 raise ValueError(f"Missing {path}.meta. Open the project in Unity and commit the metadata.")
             meta = generated_meta(package_id, path)
         guids = GUID.findall(meta)
-        if len(guids) != 1 or folder != bool(re.search(rb"^folderAsset: yes\s*$", meta, re.MULTILINE)):
-            raise ValueError(f"Invalid GUID or asset type in {path}.meta")
+        if len(guids) != 1:
+            raise ValueError(f"Invalid GUID in {path}.meta")
+        # Unity also imports directories whose metadata omits the type marker.
+        markers = re.findall(rb"^folderAsset:[ \t]*(.*)$", meta.removeprefix(b"\xef\xbb\xbf"), re.MULTILINE)
+        if markers and (len(markers) != 1 or markers[0].strip() != (b"yes" if folder else b"no")):
+            raise ValueError(f"Invalid folderAsset for {path}.meta")
         guid = guids[0].decode("ascii")
         if guid in records:
             raise ValueError(f"Duplicate GUID for {path}: {guid}")

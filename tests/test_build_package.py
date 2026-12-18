@@ -101,6 +101,27 @@ class BuildTests(unittest.TestCase):
             guid = paths["Assets/Alice/My Tool/package.json"]
             self.assertEqual(archive.extractfile(f"{guid}/asset").read(), manifest)
 
+    def test_directory_marker_is_optional_and_metadata_is_preserved(self):
+        (self.folder / "Empty").mkdir()
+        for name, digit in (("Editor", "b"), ("Empty", "c")):
+            (self.folder / (name + ".meta")).write_bytes(
+                b"\xef\xbb\xbffileFormatVersion: 2\r\nguid: " + digit.encode() * 32 + b"\r\n")
+        build(self.root, self.output, REPOSITORY)
+        with ZipFile(self.output / (STEM + ".zip")) as package, \
+                tarfile.open(self.output / (STEM + ".unitypackage")) as manual:
+            for name, digit in (("Editor", "b"), ("Empty", "c")):
+                meta = (self.folder / (name + ".meta")).read_bytes()
+                self.assertEqual(package.read(name + ".meta"), meta)
+                self.assertEqual(manual.extractfile(digit * 32 + "/asset.meta").read(), meta)
+                self.assertNotIn(digit * 32 + "/asset", manual.getnames())
+
+    def test_explicit_folder_marker_must_match_disk(self):
+        for value in ("no", "unknown", "yes\nfolderAsset: no"):
+            with self.subTest(value=value):
+                (self.folder / "Editor.meta").write_text(f"guid: {'b'*32}\nfolderAsset: {value}\n", encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "folderAsset"):
+                    build(self.root, self.output, REPOSITORY)
+
     def test_explicit_root_package_excludes_website_and_project_files(self):
         for file in self.folder.iterdir():
             file.rename(self.root / file.name)
@@ -173,9 +194,10 @@ class BuildTests(unittest.TestCase):
 
     def test_invalid_manifest_or_metadata_never_leaves_partial_release(self):
         meta = self.folder / "Editor/Tool.cs.meta"
-        for value in (f"guid: {'b' * 32}", "guid: invalid", f"guid: {SCRIPT_GUID}\nfolderAsset: yes"):
+        for value, reason in ((f"guid: {'b' * 32}", "GUID"), ("guid: invalid", "GUID"),
+                              (f"guid: {SCRIPT_GUID}\nfolderAsset: yes", "folderAsset")):
             meta.write_text(value, encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "GUID"):
+            with self.assertRaisesRegex(ValueError, reason):
                 build(self.root, self.output, REPOSITORY)
         meta.unlink()
         with self.assertRaisesRegex(ValueError, "Missing Editor/Tool.cs.meta"):
