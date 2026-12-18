@@ -39,8 +39,8 @@ def unique_keys(pairs):
 def package_directory(root, package=None):
     if package is not None:
         selected = Path(package)
-        if selected.is_absolute() or ".." in selected.parts or not selected.parts:
-            raise ValueError("Choose a package subdirectory inside the repository")
+        if selected.is_absolute() or ".." in selected.parts or (not selected.parts and package != "."):
+            raise ValueError("Choose a package directory inside the repository")
         directory = root / selected
     else:
         candidates = sorted(path.parent for path in (root / "Packages").glob("*/package.json"))
@@ -91,6 +91,11 @@ def collect(root, directory):
     for entry in sorted(directory.rglob("*")):
         relative = entry.relative_to(directory)
         if any(part.startswith(".") or part == "node_modules" for part in relative.parts):
+            continue
+        if directory == root and relative.parts[0] in {"website", "source.json", "dist", "Assets", "Packages",
+                                                        "ProjectSettings", "Library", "UserSettings", "Temp", "Logs"}:
+            continue
+        if any(part == "__pycache__" or part.endswith((".pyc", ".pyc.meta")) for part in relative.parts):
             continue
         path = relative.as_posix()
         if entry.is_symlink() or entry.resolve() != entry:

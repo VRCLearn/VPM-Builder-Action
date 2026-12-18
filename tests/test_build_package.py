@@ -101,6 +101,21 @@ class BuildTests(unittest.TestCase):
             guid = paths[f"Assets/{PACKAGE}/package.json"]
             self.assertEqual(archive.extractfile(f"{guid}/asset").read(), manifest)
 
+    def test_explicit_root_package_excludes_website_and_project_files(self):
+        for file in self.folder.iterdir():
+            file.rename(self.root / file.name)
+        (self.root / "source.json").write_bytes(b"{}")
+        (self.root / "website").mkdir()
+        (self.root / "website/banner.png").write_bytes(b"image")
+        output = self.root.parent / (self.root.name + "-artifact")
+        import shutil
+        self.addCleanup(shutil.rmtree, output, ignore_errors=True)
+        build(self.root, output, REPOSITORY, package=".")
+        with ZipFile(output / f"{STEM}.zip") as archive:
+            self.assertIn("Editor/Tool.cs", archive.namelist())
+            self.assertNotIn("source.json", archive.namelist())
+            self.assertNotIn("website/banner.png", archive.namelist())
+
     def test_changelog_exact_section(self):
         for text in (CHANGELOG, CHANGELOG.replace("\n", "\r\n")):
             self.assertEqual(release_notes(text.encode(), VERSION), "### Added\n\n- 日本語 and 繁體中文.")
