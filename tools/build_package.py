@@ -13,9 +13,11 @@ from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile, ZipInfo
 
 if __package__:
     from .archives import verify_unitypackage, write_unitypackage
+    from .readme_links import release_readme
     from .vpm_index import check_listing_archive
 else:
     from archives import verify_unitypackage, write_unitypackage
+    from readme_links import release_readme
     from vpm_index import check_listing_archive
 
 
@@ -228,6 +230,9 @@ def build(root, output, repository, tag=None, package=None, *, check_listing=Fal
           and files.get("README.md") == (root / "README.md").read_bytes()
           and b"## License" in files["README.md"].splitlines()):
         manifest.setdefault("licensesUrl", f"{uri}/blob/{version}/README.md#license")
+    if "README.md" in files:
+        source = directory if (directory / "README.md").is_file() else root
+        files["README.md"] = release_readme(files["README.md"], root, source, repository, version)
     release_notes(files["CHANGELOG.md"], version)
     files["package.json"] = (json.dumps(manifest, ensure_ascii=False, indent=4) + "\n").encode()
     records = unity_records(name, files, folders, import_directory(manifest, unity_root), root_guid)

@@ -10,6 +10,8 @@ python -B tools/build_package.py --root ../Template-VPM-Package --repository Ali
 
 Use `--package Packages/com.alice.mytool` to specify a package. Pass `--tag 1.0.0` to require the version that would be published. The package template uses `--check-listing` to check the ZIP against the site’s indexing rules. Omit it for standalone packaging. Inspect the four files in `dist/release`. Nothing is uploaded.
 
+Open `README.md` in the ZIP to check the release links. Both archives use the package version as the GitHub tag. Relative links to files and directories open the tagged source, and images load from the same tag on `raw.githubusercontent.com`. Paths resolve from the original README location. Links within the page and absolute URLs stay unchanged. Preview links will work online once the tag exists.
+
 ## Catalog from published packages
 
 ```sh

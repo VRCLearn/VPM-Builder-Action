@@ -71,6 +71,51 @@ class BuildTests(unittest.TestCase):
         manifest = json.loads((self.output / "package.json").read_bytes())
         self.assertEqual(manifest["licensesUrl"], f"https://github.com/{REPOSITORY}/blob/{VERSION}/README.md#license")
 
+    def test_release_readme_uses_versioned_links_in_both_archives(self):
+        source = self.root / "README.md"
+        readme = (
+            '[guide](./docs/guide.md?view=full#setup "Guide")\n'
+            '[package](Packages/)\n'
+            '<a href="docs/README.ja-JP.md"><img src="docs/banner.svg"></a>\n'
+            '![preview](<docs/my image.png>)\n'
+            '[![badge](docs/button.svg)](guide.md)\n'
+            '![preview][image]\n[image]: docs/icon.png\n'
+            '[license][terms]\n[terms]: LICENSE\n'
+        )
+        unchanged = (
+            '[local](#install) [site](https://example.org/) [mail](mailto:test@example.org)\n'
+            '`[code](demo)`\n```md\n[example](guide.md)\n```\n'
+        )
+        source.write_text(readme + unchanged, encoding="utf-8", newline="\n")
+        build(self.root, self.output, REPOSITORY, VERSION)
+        base = f"https://github.com/{REPOSITORY}"
+        raw = f"https://raw.githubusercontent.com/{REPOSITORY}/{VERSION}"
+        blob = f"{base}/blob/{VERSION}"
+        expected = (
+            f'[guide]({blob}/docs/guide.md?view=full#setup "Guide")\n'
+            f'[package]({base}/tree/{VERSION}/Packages)\n'
+            f'<a href="{blob}/docs/README.ja-JP.md"><img src="{raw}/docs/banner.svg"></a>\n'
+            f'![preview](<{raw}/docs/my%20image.png>)\n'
+            f'[![badge]({raw}/docs/button.svg)]({blob}/guide.md)\n'
+            f'![preview][image]\n[image]: {raw}/docs/icon.png\n'
+            f'[license][terms]\n[terms]: {blob}/LICENSE\n'
+        ).encode() + unchanged.encode()
+        self.assertEqual(source.read_bytes(), (readme + unchanged).encode())
+        with ZipFile(self.output / (STEM + ".zip")) as archive:
+            self.assertEqual(archive.read("README.md"), expected)
+        with tarfile.open(self.output / (STEM + ".unitypackage")) as archive:
+            record = next(item.name.split("/")[0] for item in archive
+                          if item.name.endswith("/pathname") and archive.extractfile(item).read().endswith(b"/README.md"))
+            self.assertEqual(archive.extractfile(f"{record}/asset").read(), expected)
+
+    def test_package_readme_resolves_from_embedded_directory(self):
+        (self.folder / "README.md").write_text("[file](Editor/Tool.cs)", encoding="utf-8")
+        build(self.root, self.output, REPOSITORY)
+        path = self.folder.relative_to(self.root).as_posix()
+        with ZipFile(self.output / (STEM + ".zip")) as archive:
+            self.assertEqual(archive.read("README.md").decode(),
+                             f"[file](https://github.com/{REPOSITORY}/blob/{VERSION}/{path}/Editor/Tool.cs)")
+
     def test_two_formats_are_reproducible_and_preserve_source_assets(self):
         initial = (self.folder / "package.json").read_bytes()
         (self.folder / ".secret").write_bytes(b"not part of the package")
