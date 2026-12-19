@@ -1,6 +1,6 @@
 # Website components and notices
 
-DesktopList is a first-party component of VPM Builder. Its source, table styles and page-scrolling support live in `components/` and are covered by this repository's [MIT or Apache-2.0 license](../LICENSE).
+DesktopList is a first-party component of VPM Builder. Its source, table styles and page-scrolling support live in `components/` and are covered by this repository's [MIT or Apache-2.0 license](../README.md#license).
 
 The website bundles [Material Web](https://github.com/material-components/material-web) (Apache-2.0), [React and React DOM](https://github.com/facebook/react) (MIT) and [OverlayScrollbars](https://github.com/KingSora/OverlayScrollbars) (MIT). The build writes the applicable notices and license texts to `material-licenses.txt`. The OverlayScrollbars npm archive omits its license, so the build includes the [license from its release tag](https://github.com/KingSora/OverlayScrollbars/blob/v2.17.0/LICENSE).
 

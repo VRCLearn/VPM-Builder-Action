@@ -22,4 +22,4 @@ Both entry points are reusable GitHub.com workflows called from a job. Both temp
 
 ## License
 
-[MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option. Packages retain their own licenses.
+Choose either the [MIT License](LICENSE-MIT) or the [Apache License 2.0](LICENSE-APACHE) (`MIT OR Apache-2.0`). Packages retain their own licenses.

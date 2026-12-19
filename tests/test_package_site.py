@@ -54,6 +54,8 @@ class PackageCatalogTests(unittest.TestCase):
         self.assertIn(self.url[:-4] + ".unitypackage", data)
         self.assertIn(self.page + PACKAGE + "/index.json", data)
         self.assertTrue((site / "LICENSE-MIT").is_file())
+        self.assertTrue((site / "LICENSE-APACHE").is_file())
+        self.assertFalse((site / "LICENSE").exists())
 
     @patch("tools.vpm_index.release_assets")
     @patch("tools.vpm_index.download")

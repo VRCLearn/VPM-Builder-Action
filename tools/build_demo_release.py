@@ -63,7 +63,7 @@ def manifests():
             "documentationUrl": f"{REPOSITORY_URL}#readme",
             "changelogUrl": f"{REPOSITORY_URL}/releases/tag/{VERSION}",
             "license": "MIT OR Apache-2.0",
-            "licensesUrl": f"{REPOSITORY_URL}/blob/main/LICENSE",
+            "licensesUrl": f"{REPOSITORY_URL}/blob/main/README.md#license",
             "url": package_url(name, VERSION),
             "legacyFolders": {folder: guid},
         }

@@ -62,6 +62,15 @@ class BuildTests(unittest.TestCase):
         self.folder = create_package(self.root)
         self.output = self.root / "dist/release"
 
+    def test_dual_license_links_to_tagged_readme(self):
+        (self.root / "LICENSE").unlink()
+        (self.root / "LICENSE-MIT").write_text("MIT", encoding="utf-8")
+        (self.root / "LICENSE-APACHE").write_text("Apache", encoding="utf-8")
+        (self.root / "README.md").write_text("## License\nMIT OR Apache-2.0", encoding="utf-8")
+        build(self.root, self.output, REPOSITORY, VERSION)
+        manifest = json.loads((self.output / "package.json").read_bytes())
+        self.assertEqual(manifest["licensesUrl"], f"https://github.com/{REPOSITORY}/blob/{VERSION}/README.md#license")
+
     def test_two_formats_are_reproducible_and_preserve_source_assets(self):
         initial = (self.folder / "package.json").read_bytes()
         (self.folder / ".secret").write_bytes(b"not part of the package")

@@ -26,7 +26,7 @@ class BuildDemoReleaseTests(unittest.TestCase):
                 self.assertEqual(set(manifest["localizations"]), {"en-US", "zh-CN", "zh-TW", "ja-JP", "ko-KR"})
                 self.assertIn("example", manifest["keywords"])
                 self.assertEqual(manifest["license"], template["license"])
-                self.assertEqual(manifest["licensesUrl"], demo.REPOSITORY_URL + "/blob/main/LICENSE")
+                self.assertEqual(manifest["licensesUrl"], demo.REPOSITORY_URL + "/blob/main/README.md#license")
 
     def test_stage_produces_ten_reproducible_attachments(self):
         other = self.root / "other"

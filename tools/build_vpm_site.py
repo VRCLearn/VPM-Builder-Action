@@ -231,7 +231,7 @@ def reserved_site_paths(directory=SITE):
     site_paths = {path.name for path in directory.iterdir() if path.name != SCRIPT_SOURCE} | {
         ".git", ".github",
         "material.js", "desktop-list.css", "material-licenses.txt",
-        "assets", "releases", "site.sha256", "index.json", "app.js", "LICENSE", "LICENSE-MIT", "LICENSE-APACHE",
+        "assets", "releases", "site.sha256", "index.json", "app.js", "LICENSE-MIT", "LICENSE-APACHE",
     }
     return {normalize("NFC", name).casefold(): name for name in sorted(site_paths)}
 
@@ -349,7 +349,7 @@ def build(index_path, output, config_path=None, *, config=None, github_releases=
     with tempfile.TemporaryDirectory(dir=output.parent, prefix=".vpm-listing-") as temporary:
         staged = Path(temporary) / "site"
         shutil.copytree(SITE, staged, ignore=shutil.ignore_patterns(SCRIPT_SOURCE))
-        for name in ("LICENSE", "LICENSE-MIT", "LICENSE-APACHE"):
+        for name in ("LICENSE-MIT", "LICENSE-APACHE"):
             shutil.copyfile(SITE.parent / name, staged / name)
         image_urls = publish_site_images(images, staged)
         write_package_indexes(index, data, staged)

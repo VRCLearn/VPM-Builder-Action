@@ -224,6 +224,10 @@ def build(root, output, repository, tag=None, package=None, *, check_listing=Fal
     files, folders = collect(root, directory)
     if "LICENSE" in files and (root / "LICENSE").is_file() and files["LICENSE"] == (root / "LICENSE").read_bytes():
         manifest.setdefault("licensesUrl", f"{uri}/blob/{version}/LICENSE")
+    elif ((root / "README.md").is_file()
+          and files.get("README.md") == (root / "README.md").read_bytes()
+          and b"## License" in files["README.md"].splitlines()):
+        manifest.setdefault("licensesUrl", f"{uri}/blob/{version}/README.md#license")
     release_notes(files["CHANGELOG.md"], version)
     files["package.json"] = (json.dumps(manifest, ensure_ascii=False, indent=4) + "\n").encode()
     records = unity_records(name, files, folders, import_directory(manifest, unity_root), root_guid)

@@ -47,9 +47,10 @@ for (const input of Object.keys(result.metafile.inputs)) {
 }
 
 const notices = await Promise.all(
-    ['LICENSE', 'LICENSE-MIT', 'LICENSE-APACHE', 'docs/sources.md']
+    ['LICENSE-MIT', 'LICENSE-APACHE', 'docs/sources.md']
         .map(file => readFile(join(root, file), 'utf8')),
 );
+notices.unshift('SPDX-License-Identifier: MIT OR Apache-2.0');
 for (const path of [...packageDirectories].sort()) {
     const { name, version } = JSON.parse(await readFile(join(path, 'package.json'), 'utf8'));
     const files = (await readdir(path)).filter(file => /^(?:licen[sc]e|notice|copyrightnotice)(?:\.(?:md|txt))?$/i.test(file));
