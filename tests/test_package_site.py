@@ -112,6 +112,25 @@ class PackageCatalogTests(unittest.TestCase):
         self.assertTrue((site / NAME / "index.json").is_file())
         fetch.assert_called_once_with(ZIP)
 
+    @patch("tools.vpm_index.download")
+    def test_listing_theme_defaults(self, fetch):
+        fetch.return_value = archive()
+
+        def styles(name, **fields):
+            config = {**source(ZIP), **fields}
+            (self.project / "source.json").write_text(json.dumps(config), encoding="utf-8")
+            site = self.project / name
+            build_listing(self.project, site)
+            return (site / "material-theme.css").read_text(encoding="utf-8")
+
+        baseline = styles("baseline")
+        self.assertEqual(styles("empty", theme={}), baseline)
+        color = {"color": "#6CB6FF"}
+        self.assertEqual(styles("vibrant", theme={**color, "variant": "vibrant"}), baseline)
+        tonal = styles("tonal", theme={**color, "variant": "tonal-spot"})
+        self.assertNotEqual(tonal, baseline)
+        self.assertEqual(styles("color", theme=color), tonal)
+
     def test_invalid_root_source_never_publishes_the_embedded_package(self):
         source = self.project / "source.json"
         site = self.project / "site"

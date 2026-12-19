@@ -144,6 +144,9 @@ class BuildVpmSiteTests(unittest.TestCase):
         index["theme"] = {"variant": "monochrome"}
         self.assertNotIn("theme", project_index(index, {}))
 
+        with self.assertRaisesRegex(ValueError, r"theme\.color is required"):
+            project_index(index, {"theme": {"variant": "monochrome"}})
+
         theme = {"color": "#5F8A62", "variant": "tonal-spot"}
         self.assertEqual(project_index(index, {"theme": theme})["theme"], theme)
         with self.assertRaisesRegex(ValueError, "theme must be an object"):

@@ -43,7 +43,7 @@ const schemeConstructors = {
     "fruit-salad": SchemeFruitSalad
 } as const;
 
-export function themeColorRoles(sourceColor: string, dark: boolean, name: keyof typeof schemeConstructors = "vibrant"): Record<string, string> {
+export function themeColorRoles(sourceColor: string, dark: boolean, name: keyof typeof schemeConstructors): Record<string, string> {
     const scheme = new schemeConstructors[name](Hct.fromInt(argbFromHex(sourceColor)), dark, 0);
     return Object.fromEntries(colorRoles.map((role) => [
         role.name.replaceAll("_", "-"),

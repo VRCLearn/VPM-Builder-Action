@@ -223,6 +223,8 @@ def project_index(index, config):
         theme = config["theme"]
         if not isinstance(theme, dict) or theme.keys() - {"color", "variant"}:
             raise ValueError("theme must be an object containing only color and variant")
+        if "variant" in theme and "color" not in theme:
+            raise ValueError("theme.color is required when theme.variant is set")
         result["theme"] = theme
     return result
 
