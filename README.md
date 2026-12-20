@@ -4,7 +4,7 @@ Build Unity packages and publish searchable VRChat Package Manager catalogs on G
 
 | Starting point | What it provides |
 | --- | --- |
-| [Package template](https://github.com/VRCLearn/Template-VPM-Package) | An editable Unity project, release attachments and a catalog that lists the example repository. [Package guide](https://github.com/VRCLearn/VPM-Template-Docs/blob/main/en-US/package.md) |
+| [Package template](https://github.com/VRCLearn/Template-VPM-Package) | Use Package Maker in Unity to create a package or convert an asset folder, then configure the release workflow and VPM catalog. [Package guide](https://github.com/VRCLearn/VPM-Template-Docs/blob/main/en-US/package.md) |
 | [Listing template](https://github.com/VRCLearn/Template-VPM-Listing) | A catalog for GitHub releases, direct ZIPs and selected packages from VPM indexes. [Listing guide](https://github.com/VRCLearn/VPM-Template-Docs/blob/main/en-US/listing.md) |
 
 [Documentation in five languages](https://github.com/VRCLearn/VPM-Template-Docs)

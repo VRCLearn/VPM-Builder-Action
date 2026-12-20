@@ -4,11 +4,15 @@ Use Python 3.11 or later. The package builder uses the Python standard library. 
 
 ## Package preview
 
+The unmodified [package template](https://github.com/VRCLearn/Template-VPM-Package) builds Package Maker itself. To preview your own package, use **Tools → VRCLearn → Package Maker** in a template copy and select **Initialize repository**. This sets the Git inclusion rule, the release workflow target and the catalog configuration. See the [package guide](https://github.com/VRCLearn/VPM-Template-Docs/blob/main/en-US/package.md) for asset conversion and manual setup.
+
+Run the following command from the builder checkout. Replace the sample path and repository with yours.
+
 ```sh
-python -B tools/build_package.py --root ../Template-VPM-Package --repository Alice/MyTool --check-listing --output dist/release
+python -B tools/build_package.py --root ../MyTool --package Packages/com.alice.mytool --repository Alice/MyTool --check-listing --output dist/release
 ```
 
-Use `--package Packages/com.alice.mytool` to specify a package. Without this option the builder requires one package under `Packages/`. In a Git checkout, ignored, untracked dependencies are excluded from automatic selection. If you use the template, update `Packages/.gitignore` and the workflow’s `package` input when renaming your package. Pass `--tag 1.0.0` to require the version that would be published. The package template uses `--check-listing` to check the ZIP against the site’s indexing rules. Omit it for standalone packaging. Inspect the four files in `dist/release`. Nothing is uploaded.
+Without `--package`, the builder requires one package under `Packages/`. In a Git checkout, ignored, untracked dependencies are excluded from automatic selection. If you configure the template manually, update `Packages/.gitignore` and the workflow’s `package` input when renaming your package. Pass `--tag 1.0.0` to require the version that would be published. The package template uses `--check-listing` to check the ZIP against the site’s indexing rules. Omit it for standalone packaging. Inspect the four files in `dist/release`. Nothing is uploaded.
 
 Open `README.md` in the ZIP to check the release links. Both archives use the package version as the GitHub tag. Relative links to files and directories open the tagged source, and images load from the same tag on `raw.githubusercontent.com`. Paths resolve from the original README location. Links within the page and absolute URLs stay unchanged. Preview links will work online once the tag exists.
 
