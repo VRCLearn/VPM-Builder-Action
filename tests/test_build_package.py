@@ -1,6 +1,7 @@
 import hashlib
 import json
 from pathlib import Path
+import subprocess
 import tarfile
 from tempfile import TemporaryDirectory
 import unittest
@@ -260,6 +261,26 @@ class BuildTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Duplicate"):
             build(self.root, self.output, REPOSITORY)
         self.assertFalse(self.output.exists())
+
+    def test_auto_selection_respects_git_ignored_packages(self):
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        packages = self.root / "Packages"
+        ignore = packages / ".gitignore"
+        ignore.write_text(f"/*/\n!/{PACKAGE}/\n", encoding="utf-8")
+        other = packages / "org.example.dependency"
+        other.mkdir()
+        (other / "package.json").write_text("{}", encoding="utf-8")
+        self.assertEqual(package_directory(self.root), self.folder)
+        self.assertEqual(package_directory(self.root, "Packages/org.example.dependency"), other)
+        ignore.write_text("/*/\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "Expected one"):
+            package_directory(self.root)
+        subprocess.run(["git", "add", "-f", "--", f"Packages/{PACKAGE}/package.json"],
+                       cwd=self.root, check=True)
+        self.assertEqual(package_directory(self.root), self.folder)
+        ignore.write_text("", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "Expected one"):
+            package_directory(self.root)
 
     def test_package_selection_is_explicit_if_ambiguous(self):
         extra = self.root / "Packages/org.example.second"

@@ -6,6 +6,7 @@ import hashlib
 import json
 from pathlib import Path, PurePosixPath
 import re
+import subprocess
 import tarfile
 import tempfile
 from uuid import NAMESPACE_URL, uuid5
@@ -46,7 +47,19 @@ def package_directory(root, package=None):
             raise ValueError("Choose a package directory inside the repository")
         directory = root / selected
     else:
-        candidates = sorted(path.parent for path in (root / "Packages").glob("*/package.json"))
+        manifests = (root / "Packages").glob("*/package.json")
+        if (root / ".git").exists():
+            # Include new package sources before staging, but skip ignored local dependencies.
+            result = subprocess.run(
+                ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard",
+                 "--", "Packages/*/package.json"],
+                cwd=root, capture_output=True,
+            )
+            if result.returncode:
+                raise ValueError("Cannot determine package candidates: " + result.stderr.decode(errors="replace").strip())
+            visible = set(result.stdout.decode().split("\0"))
+            manifests = (path for path in manifests if path.relative_to(root).as_posix() in visible)
+        candidates = sorted(path.parent for path in manifests)
         if len(candidates) != 1:
             raise ValueError("Expected one embedded package under Packages/. Specify the package path explicitly.")
         directory, = candidates
