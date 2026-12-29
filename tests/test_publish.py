@@ -15,10 +15,18 @@ from test_build_package import create_package, PACKAGE, REPOSITORY, VERSION
 
 class ReleaseTests(unittest.TestCase):
     def setUp(self):
+        self.prepare(VERSION)
+        for attr in ("gh", "api"):
+            mock = patch.object(publish, attr)
+            setattr(self, attr, mock.start())
+            self.addCleanup(mock.stop)
+
+    def prepare(self, version):
+        self.version = version
         workspace = TemporaryDirectory()
         self.addCleanup(workspace.cleanup)
         root = Path(workspace.name)
-        create_package(root)
+        create_package(root, version)
         self.destination = root / "assets"
         build(root, self.destination, REPOSITORY)
         self.checksum = digest(self.destination / "SHA256SUMS.txt")
@@ -29,18 +37,14 @@ class ReleaseTests(unittest.TestCase):
             for file in self.destination.iterdir()
         ]
         self.draft = {
-            "id": 1, "draft": True, "tag_name": VERSION, "prerelease": False, "assets": self.assets,
+            "id": 1, "draft": True, "tag_name": version, "prerelease": "-" in version, "assets": self.assets,
             "author": {"login": "github-actions[bot]"},
             "body": f"<!-- vpm-package-release: {REPOSITORY}@{self.revision} -->",
         }
         self.release = dict(self.draft, draft=False, body="### Added\n\n- 日本語 and 繁體中文.", html_url="published")
-        for attr in ("gh", "api"):
-            mock = patch.object(publish, attr)
-            setattr(self, attr, mock.start())
-            self.addCleanup(mock.stop)
 
     def run_publish(self):
-        return publish.publish(self.destination, REPOSITORY, VERSION, self.revision, self.checksum)
+        return publish.publish(self.destination, REPOSITORY, self.version, self.revision, self.checksum)
 
     def verify_external(self, tag=None):
         return publish.validate_artifact(self.destination, REPOSITORY, self.revision, tag, check_listing=True)
@@ -110,10 +114,40 @@ class ReleaseTests(unittest.TestCase):
         create, upload = self.gh.call_args_list
         self.assertEqual(create.args[:3], ("release", "create", VERSION))
         self.assertIn("--draft", create.args)
+        self.assertNotIn("--prerelease", create.args)
+        self.assertNotIn("--latest=false", create.args)
         self.assertIn(f"{PACKAGE} {VERSION}", create.args)
         self.assertEqual(upload.args[:3], ("release", "upload", VERSION))
         self.assertNotIn("--clobber", upload.args)
         self.assertEqual(self.api.call_args.kwargs["fields"], {"draft": False, "body": self.release["body"]})
+
+    def test_prerelease_draft_publish_and_retry_leave_latest_alone(self):
+        self.prepare("1.2.3-beta.1")
+        self.assertEqual(self.verify_external(self.version), self.checksum)
+        with self.assertRaisesRegex(ValueError, "match the new tag"):
+            self.verify_external(VERSION)
+        ref = {"object": self.commit}
+        self.api.side_effect = [ref, [[]], [[dict(self.draft, assets=[])]], self.draft, ref, self.release]
+        self.assertEqual(self.run_publish(), "published")
+        create, upload = self.gh.call_args_list
+        self.assertIn("--prerelease", create.args)
+        self.assertIn("--latest=false", create.args)
+        self.assertEqual(upload.args[:3], ("release", "upload", self.version))
+        self.assertEqual(self.api.call_args.kwargs["fields"], {
+            "draft": False, "body": self.release["body"], "prerelease": True, "make_latest": "false"})
+        self.gh.reset_mock()
+        self.api.side_effect = [ref, [[self.release]]]
+        self.assertEqual(self.run_publish(), "published")
+        self.gh.assert_not_called()
+
+    def test_wrong_release_channel_stops_before_upload(self):
+        for version in (VERSION, "1.2.3-rc.1"):
+            self.prepare(version)
+            wrong = dict(self.draft, prerelease=not self.draft["prerelease"], assets=[])
+            self.api.side_effect = [{"object": self.commit}, [[wrong]]]
+            with self.assertRaisesRegex(ValueError, "prerelease status"):
+                self.run_publish()
+        self.gh.assert_not_called()
 
     @patch("tools.publish.time.sleep")
     def test_delayed_draft_visibility_never_creates_a_second_draft(self, sleep):

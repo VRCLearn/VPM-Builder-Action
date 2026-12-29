@@ -1,4 +1,4 @@
-"""Publish an already verified GitHub Actions artifact for a new stable tag."""
+"""Publish an already verified GitHub Actions artifact for a new package tag."""
 
 import argparse
 import json
@@ -13,11 +13,11 @@ from zipfile import BadZipFile, ZipFile
 if __package__:
     from .archives import verify_unitypackage
     from .vpm_index import check_listing_archive
-    from .build_package import CHECKSUMS, PACKAGE_ID, REPOSITORY, STABLE, checksums, digest, release_notes, unique_keys
+    from .build_package import CHECKSUMS, PACKAGE_ID, REPOSITORY, checksums, digest, is_prerelease, release_notes, unique_keys
 else:
     from archives import verify_unitypackage
     from vpm_index import check_listing_archive
-    from build_package import CHECKSUMS, PACKAGE_ID, REPOSITORY, STABLE, checksums, digest, release_notes, unique_keys
+    from build_package import CHECKSUMS, PACKAGE_ID, REPOSITORY, checksums, digest, is_prerelease, release_notes, unique_keys
 
 
 def gh(*args, payload=None):
@@ -50,8 +50,8 @@ def find_release(repository, version):
 
 
 def missing_assets(release, version, inventory):
-    if release["tag_name"] != version or release["prerelease"]:
-        raise ValueError("Unexpected tag or prerelease")
+    if release["tag_name"] != version or release["prerelease"] != is_prerelease(version):
+        raise ValueError("Unexpected tag or prerelease status")
     remaining = dict(inventory)
     for asset in release["assets"]:
         name = asset["name"]
@@ -61,8 +61,9 @@ def missing_assets(release, version, inventory):
 
 
 def load_assets(directory, repository, version, expected_checksums, *, revision=None, check_listing=False):
-    if not REPOSITORY.fullmatch(repository) or not STABLE.fullmatch(version):
-        raise ValueError("Invalid repository or stable tag")
+    if not REPOSITORY.fullmatch(repository):
+        raise ValueError("Invalid repository")
+    is_prerelease(version)
     files = {path.name: path for path in directory.iterdir()}
     if any(not f.is_file() or f.is_symlink() for f in files.values()) or len(files) != 4:
         raise ValueError("Expected exactly four regular release assets")
@@ -107,9 +108,11 @@ def publish(directory, repository, version, revision, expected_checksums):
     commit = tag_commit(repository, version, revision)
     marker = f"<!-- vpm-package-release: {repository}@{commit} -->"
     release = find_release(repository, version)
+    preview = is_prerelease(version)
     if release is None:
+        flags = ("--prerelease", "--latest=false") if preview else ()
         gh("release", "create", version, "--repo", repository, "--verify-tag", "--target", commit,
-           "--draft", "--title", f"{name} {version}", "--notes", marker)
+           "--draft", "--title", f"{name} {version}", "--notes", marker, *flags)
         # GitHub can temporarily return the release list from before draft creation.
         # Retry only the read. Never create another draft on a delayed response.
         for delay in (0, 1, 2, 4, 8, 16):
@@ -132,7 +135,10 @@ def publish(directory, repository, version, revision, expected_checksums):
                 or current["author"]["login"] != "github-actions[bot]" or missing_assets(current, version, inventory)):
             raise ValueError("Draft changed or is incomplete")
         tag_commit(repository, version, revision)
-        release = api(endpoint, "--method", "PATCH", fields={"draft": False, "body": notes})
+        fields = {"draft": False, "body": notes}
+        if preview:
+            fields.update(prerelease=True, make_latest="false")
+        release = api(endpoint, "--method", "PATCH", fields=fields)
     if release["draft"] or missing_assets(release, version, inventory) or release["body"].strip() != notes:
         raise ValueError("Published release differs from the expected files or changelog")
     return release["html_url"]

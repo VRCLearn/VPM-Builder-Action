@@ -37,16 +37,16 @@ CHANGELOG = """# Changelog
 """
 
 
-def create_package(root):
+def create_package(root, version=VERSION):
     folder = root / "Packages" / PACKAGE
     (folder / "Editor").mkdir(parents=True)
     (folder / "package.json").write_text(json.dumps({
-        "name": PACKAGE, "version": VERSION, "displayName": "My Tool",
+        "name": PACKAGE, "version": version, "displayName": "My Tool",
         "author": {"name": "Alice", "email": "dev@example.org"},
         "vpmDependencies": {"com.vrchat.avatars": ">=3.8.0"},
         "url": "https://example.org/obsolete.zip",
     }), encoding="utf-8")
-    (root / "CHANGELOG.md").write_text(CHANGELOG, encoding="utf-8")
+    (root / "CHANGELOG.md").write_text(CHANGELOG.replace(VERSION, version), encoding="utf-8")
     (root / "LICENSE").write_text("Test license", encoding="utf-8")
     (root / "README.md").write_text("Project", encoding="utf-8")
     (folder / "Editor.meta").write_text(f"guid: {'b'*32}\nfolderAsset: yes\n", encoding="utf-8")
@@ -233,6 +233,30 @@ class BuildTests(unittest.TestCase):
                         CHANGELOG.replace("12-17", "02-30"), CHANGELOG.replace("- 日本語 and 繁體中文.", "")):
             with self.assertRaises(ValueError):
                 release_notes(invalid.encode(), VERSION)
+
+    def test_prerelease_assets_and_changelog_use_the_exact_tag(self):
+        for version in ("0.1.0-alpha", "1.2.3-beta.1", "1.2.3-rc.0", "2.0.0-01a.test-build.15"):
+            with self.subTest(version=version):
+                root = self.root / version
+                create_package(root, version)
+                output = root / "dist"
+                result = build(root, output, REPOSITORY, version, check_listing=True)
+                stem = f"{PACKAGE}-{version}"
+                self.assertTrue(result["url"].endswith(f"/{version}/{stem}.zip"))
+                self.assertTrue((output / f"{stem}.unitypackage").is_file())
+                with ZipFile(output / f"{stem}.zip") as archive:
+                    self.assertEqual(json.loads(archive.read("package.json"))["version"], version)
+                    self.assertIn("日本語", release_notes(archive.read("CHANGELOG.md"), version))
+
+    def test_invalid_package_versions_stop_before_writing(self):
+        path = self.folder / "package.json"
+        manifest = json.loads(path.read_bytes())
+        for version in (None, 1, "v1.2.3", "1.02.3", "1.2.3-", "1.2.3-.rc", "1.2.3-rc.",
+                        "1.2.3-alpha..1", "1.2.3-rc.01", "1.2.3-β", "1.2.3-rc_1", "1.2.3-beta+build"):
+            with self.subTest(version=version), self.assertRaisesRegex(ValueError, "Invalid package version"):
+                path.write_text(json.dumps(dict(manifest, version=version)), encoding="utf-8")
+                build(self.root, self.output, REPOSITORY)
+        self.assertFalse(self.output.exists())
 
     def test_tag_and_output_guards(self):
         for tag in ("1.2.4", "v1.2.3", "1.2.3-beta"):

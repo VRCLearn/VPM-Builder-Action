@@ -72,6 +72,8 @@ class IndexTests(unittest.TestCase):
         fetch.return_value = json.dumps({"packages": packages})
         self.assertEqual(make_listing(config)["packages"], {NAME: packages[NAME]})
         fetch.assert_called_once_with(url, limit=16 * 1024 * 1024)
+        stable = make_listing(dict(config, stableOnly=True))
+        self.assertEqual(list(stable["packages"][NAME]["versions"]), ["1.0.0"])
         with patch("tools.vpm_index.release_assets", return_value=None):
             config["githubRepos"] = ["alice/first"]
             self.assertEqual(make_listing(config)["packages"][NAME]["versions"], versions)

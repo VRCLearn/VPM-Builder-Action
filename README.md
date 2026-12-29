@@ -15,7 +15,7 @@ Both entry points are reusable GitHub.com workflows called from a job. Both temp
 
 | Workflow | Result |
 | --- | --- |
-| [release-package.yml](.github/workflows/release-package.yml) | A VPM ZIP, a manual UnityPackage, a manifest and SHA-256 checksums. A new stable version tag publishes the matching changelog entry. |
+| [release-package.yml](.github/workflows/release-package.yml) | A VPM ZIP, a manual UnityPackage, a manifest and SHA-256 checksums. A new tag publishes the matching changelog entry as a release or prerelease. |
 | [build-listing.yml](.github/workflows/build-listing.yml) | A full repository index, individual package indexes and a localized static site. |
 
 [Package and catalog fields](https://github.com/VRCLearn/VPM-Template-Docs/blob/main/en-US/fields.md) · [Workflow reference](https://github.com/VRCLearn/VPM-Template-Docs/blob/main/en-US/workflows.md) · [Localization](https://github.com/VRCLearn/VPM-Template-Docs/blob/main/en-US/vpm-localization.md) · [Local verification](docs/development.md) · [Source and dependency notes](docs/sources.md)

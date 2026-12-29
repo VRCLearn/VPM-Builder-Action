@@ -16,6 +16,18 @@ Without `--package`, the builder requires one package under `Packages/`. In a Gi
 
 Open `README.md` in the ZIP to check the release links. Both archives use the package version as the GitHub tag. Relative links to files and directories open the tagged source, and images load from the same tag on `raw.githubusercontent.com`. Paths resolve from the original README location. Links within the page and absolute URLs stay unchanged. Preview links will work online once the tag exists.
 
+## Test a prerelease
+
+Use the same bare version in the package manifest, dated changelog heading and Git tag. For example, pass `--tag 1.2.0-beta.1` to the local build above. Prerelease identifiers follow SemVer. Omit the `v` prefix and build metadata such as `+build.5`.
+
+Caller workflows must listen for both kinds of tag under `on.push`.
+
+```yaml
+tags: ['[0-9]+.[0-9]+.[0-9]+', '[0-9]+.[0-9]+.[0-9]+-*']
+```
+
+The publisher checks the manifest, tag and changelog for both generated and supplied artifacts. A tag such as `1.2.0-rc.1` creates a GitHub prerelease and leaves Latest unchanged. A new `1.2.0` tag publishes a separate stable release. Set `stableOnly` to `true` in `source.json` to exclude prereleases from the VPM index. By default the index includes both and the website prefers a stable release when available.
+
 ## Catalog from published packages
 
 ```sh

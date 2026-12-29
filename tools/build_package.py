@@ -14,15 +14,16 @@ from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile, ZipInfo
 
 if __package__:
     from .archives import verify_unitypackage, write_unitypackage
+    from .build_vpm_site import semver_order
     from .readme_links import release_readme
     from .vpm_index import check_listing_archive
 else:
     from archives import verify_unitypackage, write_unitypackage
+    from build_vpm_site import semver_order
     from readme_links import release_readme
     from vpm_index import check_listing_archive
 
 
-STABLE = re.compile(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}")
 PACKAGE_ID = re.compile(r"[a-z0-9][a-z0-9_-]*(?:\.[a-z0-9][a-z0-9_-]*)+")
 REPOSITORY = re.compile(r"[a-zA-Z0-9_-]+/(?!\.{1,2}$)[a-zA-Z0-9_.-]+")
 GUID = re.compile(rb"^guid: ([0-9a-f]{32})\s*$", re.MULTILINE)
@@ -68,6 +69,14 @@ def package_directory(root, package=None):
     return directory
 
 
+def is_prerelease(version):
+    # Published versions double as literal tag names, asset names and download URL segments.
+    order = semver_order(version) if isinstance(version, str) and "+" not in version else None
+    if order is None:
+        raise ValueError("Invalid package version. Use X.Y.Z or X.Y.Z-prerelease without build metadata.")
+    return not order[3]
+
+
 def load_manifest(directory):
     path = directory / "package.json"
     if path.is_symlink():
@@ -75,9 +84,9 @@ def load_manifest(directory):
     manifest = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=unique_keys)
     if not isinstance(manifest, dict):
         raise ValueError("Expected an object in package.json")
-    for key, pattern in (("name", PACKAGE_ID), ("version", STABLE)):
-        if not isinstance(manifest.get(key), str) or not pattern.fullmatch(manifest[key]):
-            raise ValueError(f"Invalid package {key}. Use a reverse-domain name and a stable X.Y.Z version.")
+    if not isinstance(manifest.get("name"), str) or not PACKAGE_ID.fullmatch(manifest["name"]):
+        raise ValueError("Invalid package name. Use a reverse-domain name.")
+    is_prerelease(manifest.get("version"))
     author = manifest.get("author")
     if not isinstance(author, dict) or not all(
         isinstance(value, str) and value.strip()
